@@ -1,285 +1,408 @@
 
 /* ============================================================
    SCHOOL OS 3.5
-   Core application
-   Storage: school_os_23_data
+   CORE APPLICATION
    ============================================================ */
 
-"use strict";
+'use strict';
 
-/* ------------------------------------------------------------
-   1. CONFIGURATION
------------------------------------------------------------- */
+/* ============================================================
+   01. CONFIGURATION
+   ============================================================ */
 
-const APP_VERSION = "3.5";
-const STORAGE_KEY = "school_os_23_data";
+const APP_VERSION = '3.5.0';
+const STORAGE_KEY = 'school_os_23_data';
 
-const DAYS = [
-  "Понедельник",
-  "Вторник",
-  "Среда",
-  "Четверг",
-  "Пятница"
+const LEGACY_KEYS = [
+  'schoolos_2_data_v2',
+  'school_os_24_data',
+  'school_os_25_data',
+  'school_os_26_data',
+  'schoolos_data',
+  'schoolOS'
 ];
 
-const SHORT_DAYS = ["ПН", "ВТ", "СР", "ЧТ", "ПТ"];
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+
+const uid = () =>
+  `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+const clone = value => JSON.parse(JSON.stringify(value));
+
+const escapeHTML = value =>
+  String(value ?? '').replace(/[&<>"']/g, char => ({
+    '&': '&amp;',
+    '<': '&lt;',
+    '>': '&gt;',
+    '"': '&quot;',
+    "'": '&#039;'
+  })[char]);
+
+const pad = number => String(number).padStart(2, '0');
+
+function localISO(date = new Date()) {
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+}
+
+function parseLocalDate(value) {
+  const [year, month, day] = String(value).split('-').map(Number);
+  return new Date(year, month - 1, day, 12, 0, 0);
+}
+
+function shiftDate(value, days) {
+  const date = parseLocalDate(value);
+  date.setDate(date.getDate() + days);
+  return localISO(date);
+}
+
+function formatDate(value, options = {}) {
+  const date = parseLocalDate(value);
+
+  return new Intl.DateTimeFormat('ru-RU', {
+    day: 'numeric',
+    month: 'long',
+    ...options
+  }).format(date);
+}
+
+function todayISO() {
+  return localISO();
+}
+
+function weekdayIndex(value) {
+  const day = parseLocalDate(value).getDay();
+  return day === 0 ? 6 : day - 1;
+}
+
+function isValidISO(value) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(value))) return false;
+  const date = parseLocalDate(value);
+  return !Number.isNaN(date.getTime()) && localISO(date) === value;
+}
+
+function clamp(number, min, max) {
+  return Math.min(max, Math.max(min, number));
+}
+
+function average(numbers) {
+  const valid = numbers.filter(Number.isFinite);
+  return valid.length
+    ? valid.reduce((sum, value) => sum + value, 0) / valid.length
+    : 0;
+}
+
+function formatAverage(value) {
+  return value ? value.toFixed(2) : '—';
+}
+
+function getGradeColor(value) {
+  if (value <= 2.5) return 'var(--danger)';
+  if (value <= 3.5) return 'var(--warning)';
+  if (value <= 4.4) return 'var(--success)';
+  return '#559b71';
+}
+
+function getGradeLevel(value) {
+  if (value < 2.5) return 2;
+  if (value < 3.5) return 3;
+  if (value < 4.5) return 4;
+  return 5;
+}
+
+function getDayName(index) {
+  return [
+    'Понедельник',
+    'Вторник',
+    'Среда',
+    'Четверг',
+    'Пятница',
+    'Суббота',
+    'Воскресенье'
+  ][index];
+}
+
+function getShortDay(index) {
+  return ['ПН', 'ВТ', 'СР', 'ЧТ', 'ПТ', 'СБ', 'ВС'][index];
+}
+
+function getInitials(name, surname) {
+  return `${String(name || '').trim()[0] || ''}${String(surname || '').trim()[0] || ''}`
+    .toUpperCase() || 'У';
+}
+
+/* ============================================================
+   02. DEFAULT SCHEDULE
+   ============================================================ */
 
 const DEFAULT_SCHEDULE = {
-  "Понедельник": [
-    "Английский язык",
-    "Кембридж",
-    "Геометрия",
-    "Основы дизайна",
-    "Русский язык",
-    "Литература",
-    "Прогулка / обед",
-    "История"
+  0: [
+    'Английский язык',
+    'Кембридж',
+    'Геометрия',
+    'Основы дизайна',
+    'Русский язык',
+    'Литература',
+    'Прогулка / обед',
+    'История'
   ],
-
-  "Вторник": [
-    "Алгебра",
-    "Химия",
-    "Биология",
-    "География",
-    "Физика",
-    "Теория вероятности",
-    "Прогулка / обед",
-    "Обществознание"
+  1: [
+    'Алгебра',
+    'Химия',
+    'Биология',
+    'География',
+    'Физика',
+    'Теория вероятности',
+    'Прогулка / обед',
+    'Обществознание'
   ],
-
-  "Среда": [
-    "Алгебра",
-    "Английский язык",
-    "Русский язык",
-    "Литература",
-    "Информатика",
-    "ОБЗР",
-    "Прогулка / обед",
-    "История"
+  2: [
+    'Алгебра',
+    'Английский язык',
+    'Русский язык',
+    'Литература',
+    'Информатика',
+    'ОБЗР',
+    'Прогулка / обед',
+    'История'
   ],
-
-  "Четверг": [
-    "Биология",
-    "Геометрия",
-    "География",
-    "История",
-    "Химия",
-    "Кембридж",
-    "Прогулка / обед",
-    "Теннис"
+  3: [
+    'Биология',
+    'Геометрия',
+    'География',
+    'История',
+    'Химия',
+    'Кембридж',
+    'Прогулка / обед',
+    'Теннис'
   ],
-
-  "Пятница": [
-    "Физкультура",
-    "Русский язык",
-    "Физика",
-    "Алгебра",
-    "Английский язык",
-    "Музыка",
-    "Прогулка / обед",
-    "Технология ИКТ"
+  4: [
+    'Физкультура',
+    'Русский язык',
+    'Физика',
+    'Алгебра',
+    'Английский язык',
+    'Музыка',
+    'Прогулка / обед',
+    'Технология ИКТ'
   ]
 };
 
-const SUBJECTS = [
-  ...new Set(Object.values(DEFAULT_SCHEDULE).flat())
-].filter(subject => subject !== "Прогулка / обед");
-
-const ACHIEVEMENTS = [
+const DEFAULT_ACHIEVEMENTS = [
   {
-    id: "first-grade",
-    title: "Первый результат",
-    description: "Добавь первую оценку.",
-    icon: "✦",
-    category: "Учёба",
-    condition: d => d.grades.length >= 1
+    id: 'first-grade',
+    title: 'Первый результат',
+    description: 'Получи первую оценку.',
+    icon: '✦',
+    secret: false,
+    xp: 20,
+    condition: s => s.grades.length >= 1
   },
   {
-    id: "ten-grades",
-    title: "Всё по полочкам",
-    description: "Получи 10 оценок.",
-    icon: "▤",
-    category: "Учёба",
-    condition: d => d.grades.length >= 10
+    id: 'grade-10',
+    title: 'Начало пути',
+    description: 'Получи 10 оценок.',
+    icon: '◈',
+    secret: false,
+    xp: 40,
+    condition: s => s.grades.length >= 10
   },
   {
-    id: "twenty-grades",
-    title: "Стабильность",
-    description: "Получи 20 оценок.",
-    icon: "▥",
-    category: "Учёба",
-    condition: d => d.grades.length >= 20
+    id: 'grade-50',
+    title: 'Учебный марафон',
+    description: 'Получи 50 оценок.',
+    icon: '▦',
+    secret: false,
+    xp: 80,
+    condition: s => s.grades.length >= 50
   },
   {
-    id: "all-subjects",
-    title: "Широкий кругозор",
-    description: "Получи оценки по пяти предметам.",
-    icon: "◈",
-    category: "Учёба",
-    condition: d => new Set(d.grades.map(g => g.subject)).size >= 5
+    id: 'perfect-grade',
+    title: 'Отличный результат',
+    description: 'Получи пятёрку.',
+    icon: '★',
+    secret: false,
+    xp: 30,
+    condition: s => s.grades.some(g => g.value === 5)
   },
   {
-    id: "excellent",
-    title: "Отличный результат",
-    description: "Получи первую пятёрку.",
-    icon: "★",
-    category: "Учёба",
-    condition: d => d.grades.some(g => Number(g.value) === 5)
+    id: 'all-five',
+    title: 'Безупречно',
+    description: 'Получи 10 пятёрок.',
+    icon: '✧',
+    secret: false,
+    xp: 100,
+    condition: s => s.grades.filter(g => g.value === 5).length >= 10
   },
   {
-    id: "perfect-week",
-    title: "Неделя без долгов",
-    description: "Выполни пять домашних заданий.",
-    icon: "✓",
-    category: "Учёба",
-    condition: d => d.homework.filter(h => h.completed).length >= 5
+    id: 'homework-first',
+    title: 'Выполнено',
+    description: 'Заверши первое домашнее задание.',
+    icon: '✓',
+    secret: false,
+    xp: 25,
+    condition: s => s.homework.some(h => h.completed)
   },
   {
-    id: "homework-ten",
-    title: "Работа сделана",
-    description: "Выполни десять домашних заданий.",
-    icon: "▣",
-    category: "Учёба",
-    condition: d => d.homework.filter(h => h.completed).length >= 10
+    id: 'homework-10',
+    title: 'Последовательность',
+    description: 'Заверши 10 домашних заданий.',
+    icon: '▤',
+    secret: false,
+    xp: 70,
+    condition: s => s.homework.filter(h => h.completed).length >= 10
   },
   {
-    id: "homework-twenty",
-    title: "Без отговорок",
-    description: "Выполни двадцать домашних заданий.",
-    icon: "◆",
-    category: "Учёба",
-    condition: d => d.homework.filter(h => h.completed).length >= 20
+    id: 'homework-50',
+    title: 'Машина продуктивности',
+    description: 'Заверши 50 домашних заданий.',
+    icon: '⚙',
+    secret: false,
+    xp: 150,
+    condition: s => s.homework.filter(h => h.completed).length >= 50
   },
   {
-    id: "first-goal",
-    title: "Есть цель",
-    description: "Создай первую цель.",
-    icon: "◎",
-    category: "Развитие",
-    condition: d => d.goals.length >= 1
+    id: 'goal-first',
+    title: 'Есть цель',
+    description: 'Создай первую цель.',
+    icon: '◎',
+    secret: false,
+    xp: 20,
+    condition: s => s.goals.length >= 1
   },
   {
-    id: "goal-complete",
-    title: "Цель достигнута",
-    description: "Заверши первую цель.",
-    icon: "◉",
-    category: "Развитие",
-    condition: d => d.goals.some(g => g.completed)
+    id: 'goal-complete',
+    title: 'Достигнуто',
+    description: 'Заверши одну цель.',
+    icon: '◆',
+    secret: false,
+    xp: 80,
+    condition: s => s.goals.some(g => g.progress >= 100)
   },
   {
-    id: "three-goals",
-    title: "Большие планы",
-    description: "Создай три цели.",
-    icon: "⌖",
-    category: "Развитие",
-    condition: d => d.goals.length >= 3
+    id: 'calendar-first',
+    title: 'Планировщик',
+    description: 'Добавь событие в календарь.',
+    icon: '▣',
+    secret: false,
+    xp: 25,
+    condition: s => s.events.length >= 1
   },
   {
-    id: "level-three",
-    title: "Новый уровень",
-    description: "Достигни третьего уровня.",
-    icon: "⬡",
-    category: "Развитие",
-    condition: d => d.level >= 3
+    id: 'early-bird',
+    title: 'Ранняя подготовка',
+    description: 'Отметь выполненное задание до 08:00.',
+    icon: '☼',
+    secret: false,
+    xp: 40,
+    condition: s => s.earlyHomework === true
   },
   {
-    id: "level-five",
-    title: "На высоте",
-    description: "Достигни пятого уровня.",
-    icon: "⬢",
-    category: "Развитие",
-    condition: d => d.level >= 5
+    id: 'streak-3',
+    title: 'Ритм',
+    description: 'Выполняй задания три дня подряд.',
+    icon: '↗',
+    secret: false,
+    xp: 70,
+    condition: s => s.homeworkStreak >= 3
   },
   {
-    id: "xp-hundred",
-    title: "Первые сто",
-    description: "Набери 100 XP.",
-    icon: "✧",
-    category: "Развитие",
-    condition: d => d.xp >= 100
+    id: 'streak-7',
+    title: 'Дисциплина',
+    description: 'Выполняй задания семь дней подряд.',
+    icon: '♜',
+    secret: false,
+    xp: 150,
+    condition: s => s.homeworkStreak >= 7
   },
   {
-    id: "xp-five-hundred",
-    title: "Опытный пользователь",
-    description: "Набери 500 XP.",
-    icon: "✺",
-    category: "Развитие",
-    condition: d => d.xp >= 500
+    id: 'five-subjects',
+    title: 'Разносторонний',
+    description: 'Получи оценки по пяти предметам.',
+    icon: '⌘',
+    secret: false,
+    xp: 80,
+    condition: s => new Set(s.grades.map(g => g.subject)).size >= 5
   },
   {
-    id: "calendar-event",
-    title: "Планировщик",
-    description: "Добавь событие в календарь.",
-    icon: "▦",
-    category: "Развитие",
-    condition: d => d.events.length >= 1
+    id: 'all-subjects',
+    title: 'Широкий кругозор',
+    description: 'Получи оценки по десяти предметам.',
+    icon: '◉',
+    secret: false,
+    xp: 120,
+    condition: s => new Set(s.grades.map(g => g.subject)).size >= 10
   },
   {
-    id: "secret-early",
-    title: "Ранняя пташка",
-    description: "Секретное достижение.",
-    icon: "◌",
-    category: "Секретные",
+    id: 'secret-1',
+    title: '???',
+    description: 'Секретное достижение.',
+    icon: '？',
     secret: true,
-    condition: d => d.stats.earlyTasks >= 3
+    xp: 100,
+    condition: s => s.grades.length >= 25 && s.homework.filter(h => h.completed).length >= 10
   },
   {
-    id: "secret-perfect",
-    title: "Безупречность",
-    description: "Секретное достижение.",
-    icon: "◇",
-    category: "Секретные",
+    id: 'secret-2',
+    title: '???',
+    description: 'Секретное достижение.',
+    icon: '？',
     secret: true,
-    condition: d => getAverage(d) >= 4.9 && d.grades.length >= 10
+    xp: 150,
+    condition: s => s.goals.filter(g => g.progress >= 100).length >= 3
   },
   {
-    id: "secret-organized",
-    title: "Идеальный порядок",
-    description: "Секретное достижение.",
-    icon: "⌘",
-    category: "Секретные",
+    id: 'secret-3',
+    title: '???',
+    description: 'Секретное достижение.',
+    icon: '？',
     secret: true,
-    condition: d => d.homework.length >= 10 &&
-      d.homework.every(h => h.completed)
+    xp: 200,
+    condition: s => s.homeworkStreak >= 14
   },
   {
-    id: "secret-veteran",
-    title: "Старая школа",
-    description: "Секретное достижение.",
-    icon: "♜",
-    category: "Секретные",
+    id: 'legend',
+    title: 'Легенда',
+    description: 'Открой все остальные достижения.',
+    icon: '♛',
     secret: true,
-    condition: d => d.stats.appDays >= 30
+    xp: 500,
+    condition: s => {
+      const other = DEFAULT_ACHIEVEMENTS.filter(a => a.id !== 'legend');
+      return other.every(a => s.unlockedAchievements.includes(a.id));
+    }
   }
 ];
 
-/* ------------------------------------------------------------
-   2. DEFAULT DATA
------------------------------------------------------------- */
+/* ============================================================
+   03. DEFAULT DATA
+   ============================================================ */
 
 function createDefaultData() {
   return {
     version: APP_VERSION,
 
     profile: {
-      firstName: "",
-      lastName: "",
-      className: "8",
-      year: "2026–2027",
-      specialization: "",
-      avatar: ""
+      name: '',
+      surname: '',
+      className: '8',
+      year: '2026',
+      specialization: '',
+      avatar: '',
+      createdAt: Date.now()
     },
 
     settings: {
-      theme: "dark",
-      accent: "graphite",
+      theme: 'dark',
+      accent: 'graphite',
+      averageView: 'gauge',
+      scheduleMode: 'weekdays',
+      notifications: true,
       animations: true,
-      gradeDisplay: "gauge",
-      scheduleMode: "weekdays",
-      notifications: true
+      weekStartsMonday: true
     },
 
-    schedule: structuredClone(DEFAULT_SCHEDULE),
+    schedule: clone(DEFAULT_SCHEDULE),
     scheduleOverrides: {},
 
     grades: [],
@@ -287,2068 +410,2118 @@ function createDefaultData() {
     events: [],
     goals: [],
 
+    unlockedAchievements: [],
     xp: 0,
     level: 1,
 
-    achievements: [],
+    homeworkStreak: 0,
+    homeworkDays: [],
+    earlyHomework: false,
 
-    stats: {
-      earlyTasks: 0,
-      appDays: 0,
-      lastVisit: null,
-      firstLaunch: new Date().toISOString()
-    },
+    selectedDate: todayISO(),
+    selectedMonth: todayISO().slice(0, 7),
 
-    welcomeCompleted: false
+    notifications: [],
+    history: [],
+
+    onboardingComplete: false
   };
 }
 
-function mergeDefaults(saved) {
-  const defaults = createDefaultData();
+/* ============================================================
+   04. STORAGE AND MIGRATION
+   ============================================================ */
 
-  if (!saved || typeof saved !== "object") return defaults;
-
-  const result = {
-    ...defaults,
-    ...saved,
-
-    profile: {
-      ...defaults.profile,
-      ...(saved.profile || {})
-    },
-
-    settings: {
-      ...defaults.settings,
-      ...(saved.settings || {})
-    },
-
-    schedule: {
-      ...structuredClone(DEFAULT_SCHEDULE),
-      ...(saved.schedule || {})
-    },
-
-    stats: {
-      ...defaults.stats,
-      ...(saved.stats || {})
-    },
-
-    scheduleOverrides: saved.scheduleOverrides || {},
-
-    grades: Array.isArray(saved.grades) ? saved.grades : [],
-    homework: Array.isArray(saved.homework) ? saved.homework : [],
-    events: Array.isArray(saved.events) ? saved.events : [],
-    goals: Array.isArray(saved.goals) ? saved.goals : [],
-    achievements: Array.isArray(saved.achievements) ? saved.achievements : []
-  };
-
-  result.xp = Number(result.xp) || 0;
-  result.level = Math.max(1, Number(result.level) || 1);
-
-  return result;
-}
-
-function loadData() {
+function readStorage() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-
-    if (!raw) return createDefaultData();
-
-    return mergeDefaults(JSON.parse(raw));
+    if (raw) return JSON.parse(raw);
   } catch (error) {
-    console.error("School OS: storage read error", error);
-    return createDefaultData();
+    console.error('Ошибка чтения данных:', error);
   }
+
+  for (const key of LEGACY_KEYS) {
+    try {
+      const raw = localStorage.getItem(key);
+      if (!raw) continue;
+
+      const parsed = JSON.parse(raw);
+      if (parsed && typeof parsed === 'object') {
+        return parsed;
+      }
+    } catch (error) {
+      console.warn('Не удалось прочитать старые данные:', key);
+    }
+  }
+
+  return null;
 }
 
-let data = loadData();
+function normalizeData(raw) {
+  const defaults = createDefaultData();
+
+  if (!raw || typeof raw !== 'object') return defaults;
+
+  const data = {
+    ...defaults,
+    ...raw,
+    profile: {
+      ...defaults.profile,
+      ...(raw.profile || {})
+    },
+    settings: {
+      ...defaults.settings,
+      ...(raw.settings || {})
+    }
+  };
+
+  if (!data.schedule || typeof data.schedule !== 'object') {
+    data.schedule = clone(DEFAULT_SCHEDULE);
+  } else {
+    data.schedule = {
+      ...clone(DEFAULT_SCHEDULE),
+      ...data.schedule
+    };
+  }
+
+  data.scheduleOverrides =
+    data.scheduleOverrides &&
+    typeof data.scheduleOverrides === 'object'
+      ? data.scheduleOverrides
+      : {};
+
+  for (const key of ['grades', 'homework', 'events', 'goals']) {
+    if (!Array.isArray(data[key])) data[key] = [];
+  }
+
+  if (!Array.isArray(data.unlockedAchievements)) {
+    data.unlockedAchievements = [];
+  }
+
+  if (!Array.isArray(data.homeworkDays)) {
+    data.homeworkDays = [];
+  }
+
+  if (!Array.isArray(data.notifications)) {
+    data.notifications = [];
+  }
+
+  if (!Array.isArray(data.history)) {
+    data.history = [];
+  }
+
+  data.grades = data.grades
+    .filter(g => g && Number(g.value) >= 2 && Number(g.value) <= 5)
+    .map(g => ({
+      id: g.id || uid(),
+      subject: String(g.subject || 'Без предмета'),
+      value: Number(g.value),
+      date: isValidISO(g.date) ? g.date : todayISO(),
+      note: String(g.note || '')
+    }));
+
+  data.homework = data.homework.map(h => ({
+    id: h.id || uid(),
+    subject: String(h.subject || 'Без предмета'),
+    title: String(h.title || 'Домашнее задание'),
+    dueDate: isValidISO(h.dueDate) ? h.dueDate : todayISO(),
+    completed: Boolean(h.completed),
+    completedAt: h.completedAt || null,
+    priority: ['low', 'medium', 'high'].includes(h.priority)
+      ? h.priority
+      : 'medium'
+  }));
+
+  data.events = data.events.map(e => ({
+    id: e.id || uid(),
+    title: String(e.title || 'Событие'),
+    date: isValidISO(e.date) ? e.date : todayISO(),
+    description: String(e.description || ''),
+    type: e.type || 'event'
+  }));
+
+  data.goals = data.goals.map(g => ({
+    id: g.id || uid(),
+    title: String(g.title || 'Новая цель'),
+    description: String(g.description || ''),
+    progress: clamp(Number(g.progress) || 0, 0, 100),
+    deadline: isValidISO(g.deadline) ? g.deadline : '',
+    category: g.category || 'other'
+  }));
+
+  if (!isValidISO(data.selectedDate)) {
+    data.selectedDate = todayISO();
+  }
+
+  data.xp = Math.max(0, Number(data.xp) || 0);
+  data.level = Math.max(1, Number(data.level) || 1);
+
+  return data;
+}
+
+let state = normalizeData(readStorage());
+
+let activePage = 'home';
+let calendarDate = todayISO();
+let homeworkFilter = 'all';
+let achievementFilter = 'all';
+let editingScheduleDay = null;
+let editingScheduleDate = null;
+let activeSubject = null;
+let saveTimeout = null;
 
 function saveData() {
   try {
-    data.version = APP_VERSION;
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-    return true;
+    state.version = APP_VERSION;
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
   } catch (error) {
-    console.error("School OS: storage write error", error);
-    showToast("Не удалось сохранить данные");
-    return false;
+    console.error('Ошибка сохранения:', error);
+    toast('Не удалось сохранить данные', 'error');
   }
 }
 
-/* ------------------------------------------------------------
-   3. HELPERS
------------------------------------------------------------- */
-
-const $ = selector => document.querySelector(selector);
-const $$ = selector => [...document.querySelectorAll(selector)];
-
-function escapeHTML(value = "") {
-  return String(value).replace(/[&<>"']/g, char => ({
-    "&": "&amp;",
-    "<": "&lt;",
-    ">": "&gt;",
-    '"': "&quot;",
-    "'": "&#039;"
-  })[char]);
+function saveSoon() {
+  clearTimeout(saveTimeout);
+  saveTimeout = setTimeout(saveData, 150);
 }
 
-function uid() {
-  return crypto.randomUUID
-    ? crypto.randomUUID()
-    : `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+/* ============================================================
+   05. XP AND LEVELS
+   ============================================================ */
+
+function xpForLevel(level) {
+  return 100 + (level - 1) * 50;
 }
 
-function formatDate(date) {
-  return new Intl.DateTimeFormat("ru-RU", {
-    day: "numeric",
-    month: "long",
-    year: "numeric"
-  }).format(date);
+function calculateLevel() {
+  let remaining = state.xp;
+  let level = 1;
+
+  while (remaining >= xpForLevel(level)) {
+    remaining -= xpForLevel(level);
+    level++;
+  }
+
+  state.level = level;
+
+  return {
+    level,
+    currentXP: remaining,
+    nextXP: xpForLevel(level),
+    progress: remaining / xpForLevel(level) * 100
+  };
 }
 
-function dateKey(date) {
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, "0");
-  const d = String(date.getDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
+function addXP(amount, reason = 'Активность') {
+  const before = state.level;
+
+  state.xp += Math.max(0, Number(amount) || 0);
+
+  const after = calculateLevel();
+
+  if (after.level > before) {
+    toast(`Новый уровень: ${after.level}!`, 'success');
+    addNotification(
+      'Новый уровень',
+      `Ты достиг ${after.level}-го уровня.`
+    );
+  } else {
+    toast(`+${amount} XP · ${reason}`, 'success');
+  }
+
+  saveData();
+  renderProgress();
+  renderProfileStats();
 }
 
-function getWeekday(date = new Date()) {
-  const day = date.getDay();
-  return day === 0 ? 6 : day - 1;
+/* ============================================================
+   06. NOTIFICATIONS
+   ============================================================ */
+
+function addNotification(title, message) {
+  state.notifications.unshift({
+    id: uid(),
+    title,
+    message,
+    date: Date.now(),
+    read: false
+  });
+
+  state.notifications = state.notifications.slice(0, 40);
+  saveSoon();
+  updateNotificationIndicator();
 }
 
-function getAverage(source = data) {
-  if (!source.grades.length) return 0;
+function updateNotificationIndicator() {
+  const unread = state.notifications.filter(n => !n.read).length;
 
-  const total = source.grades.reduce(
-    (sum, grade) => sum + Number(grade.value),
-    0
-  );
+  const button = $('#notificationButton');
+  if (!button) return;
 
-  return total / source.grades.length;
+  let dot = $('.notification-dot', button);
+
+  if (unread && !dot) {
+    dot = document.createElement('span');
+    dot.className = 'notification-dot';
+    button.appendChild(dot);
+  }
+
+  if (!unread && dot) dot.remove();
 }
 
-function getGradeColor(average) {
-  if (average < 2.5) return "var(--danger)";
-  if (average < 3.5) return "var(--warning)";
-  if (average < 4.5) return "#a8c99e";
-  return "var(--success)";
+function openNotifications() {
+  const unread = state.notifications.filter(n => !n.read);
+
+  const content = state.notifications.length
+    ? state.notifications.map(n => `
+      <div class="list-row">
+        <div class="list-row-main">
+          <strong>${escapeHTML(n.title)}</strong>
+          <small>${escapeHTML(n.message)}</small>
+        </div>
+        <span class="list-row-meta">
+          ${n.read ? 'Прочитано' : 'Новое'}
+        </span>
+      </div>
+    `).join('')
+    : emptyState('Нет уведомлений', 'Здесь появятся важные события.');
+
+  openModal('Уведомления', `
+    <div class="list-stack">${content}</div>
+    ${unread.length ? `
+      <div class="form-actions">
+        <button class="outline-button" data-action="read-notifications">
+          Отметить все прочитанными
+        </button>
+      </div>
+    ` : ''}
+  `);
 }
 
-function getLevelFromXP(xp) {
-  return Math.floor(Math.max(0, xp) / 100) + 1;
-}
+/* ============================================================
+   07. TOASTS AND MODALS
+   ============================================================ */
 
-function getXPInLevel(xp) {
-  return Math.max(0, xp) % 100;
-}
+function toast(message, type = 'info') {
+  const container = $('#toasts') || createToastContainer();
 
-function getInitials() {
-  const first = data.profile.firstName?.trim()?.[0] || "";
-  const last = data.profile.lastName?.trim()?.[0] || "";
-  return (first + last).toUpperCase() || "SOS";
-}
+  const item = document.createElement('div');
+  item.className = `toast ${type}`;
+  item.textContent = message;
 
-function getFullName() {
-  const name = [
-    data.profile.firstName,
-    data.profile.lastName
-  ].filter(Boolean).join(" ");
-
-  return name || "Новый пользователь";
-}
-
-function showToast(message) {
-  const container = $("#toastContainer");
-  if (!container) return;
-
-  const toast = document.createElement("div");
-  toast.className = "toast";
-  toast.innerHTML = `
-    <span class="toast-icon">✓</span>
-    <span class="toast-message">${escapeHTML(message)}</span>
-  `;
-
-  container.appendChild(toast);
+  container.appendChild(item);
 
   setTimeout(() => {
-    toast.style.opacity = "0";
-    toast.style.transform = "translateY(8px)";
-    setTimeout(() => toast.remove(), 250);
-  }, 2600);
+    item.style.opacity = '0';
+    item.style.transform = 'translateY(8px)';
+
+    setTimeout(() => item.remove(), 300);
+  }, 3000);
 }
 
-function openModal(title, content, footer = "") {
-  const overlay = $("#modalOverlay");
-  const card = $("#modalCard");
-  const contentNode = $("#modalContent");
+function createToastContainer() {
+  const container = document.createElement('div');
+  container.id = 'toasts';
+  container.className = 'toast-container';
+  document.body.appendChild(container);
+  return container;
+}
 
-  if (!overlay || !card || !contentNode) return;
+function openModal(title, content) {
+  const overlay = $('#modal');
+  if (!overlay) {
+    console.error('Не найден #modal');
+    return;
+  }
 
-  card.innerHTML = `
-    <div class="modal-header">
-      <div>
-        <span class="eyebrow">SCHOOL OS 3.5</span>
-        <h2>${escapeHTML(title)}</h2>
-      </div>
-      <button class="icon-button" data-action="close-modal" aria-label="Закрыть">×</button>
-    </div>
+  const titleNode = $('#modalTitle');
+  const bodyNode = $('#modalBody');
 
-    <div class="modal-content" id="modalContent">${content}</div>
+  if (titleNode) titleNode.textContent = title;
+  if (bodyNode) bodyNode.innerHTML = content;
 
-    ${footer ? `<div class="modal-footer">${footer}</div>` : ""}
-  `;
-
-  overlay.classList.remove("hidden");
-  overlay.setAttribute("aria-hidden", "false");
-  document.body.style.overflow = "hidden";
+  overlay.classList.add('open');
+  overlay.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
 }
 
 function closeModal() {
-  const overlay = $("#modalOverlay");
+  const overlay = $('#modal');
   if (!overlay) return;
 
-  overlay.classList.add("hidden");
-  overlay.setAttribute("aria-hidden", "true");
-  document.body.style.overflow = "";
+  overlay.classList.remove('open');
+  overlay.setAttribute('aria-hidden', 'true');
+  document.body.style.overflow = '';
 }
 
-function setTheme() {
-  document.body.dataset.theme = data.settings.theme;
-  document.body.dataset.accent = data.settings.accent;
-
-  if (!data.settings.animations) {
-    document.body.classList.add("reduce-motion");
-  } else {
-    document.body.classList.remove("reduce-motion");
-  }
-
-  saveData();
+function openConfirm(title, message, action, confirmText = 'Подтвердить') {
+  openModal(title, `
+    <p class="settings-description">${escapeHTML(message)}</p>
+    <div class="form-actions">
+      <button class="outline-button" data-action="close-modal">
+        Отмена
+      </button>
+      <button class="danger-button" data-action="${escapeHTML(action)}">
+        ${escapeHTML(confirmText)}
+      </button>
+    </div>
+  `);
 }
 
-function getTodayName() {
-  return DAYS[getWeekday()];
-}
+/* ============================================================
+   08. PAGE NAVIGATION
+   ============================================================ */
 
-function getScheduleForDate(date) {
-  const key = dateKey(date);
-
-  if (data.scheduleOverrides[key]) {
-    return data.scheduleOverrides[key];
-  }
-
-  const weekday = getWeekday(date);
-
-  if (weekday > 4) return [];
-
-  return data.schedule[DAYS[weekday]] || [];
-}
-
-/* ------------------------------------------------------------
-   4. XP AND ACHIEVEMENTS
------------------------------------------------------------- */
-
-function addXP(amount, reason = "Получен опыт") {
-  const previousLevel = data.level;
-
-  data.xp += amount;
-  data.level = getLevelFromXP(data.xp);
-
-  saveData();
-
-  if (data.level > previousLevel) {
-    showToast(`Новый уровень! Теперь ты на уровне ${data.level}`);
-  } else {
-    showToast(`${reason}: +${amount} XP`);
-  }
-
-  checkAchievements();
-  renderProfile();
-}
-
-function checkAchievements() {
-  let changed = false;
-
-  ACHIEVEMENTS.forEach(achievement => {
-    const unlocked = data.achievements.includes(achievement.id);
-
-    if (!unlocked && achievement.condition(data)) {
-      data.achievements.push(achievement.id);
-      changed = true;
-
-      setTimeout(() => {
-        showToast(`Достижение открыто: ${achievement.title}`);
-      }, 350);
-    }
-  });
-
-  if (changed) saveData();
-}
-
-/* ------------------------------------------------------------
-   5. NAVIGATION
------------------------------------------------------------- */
-
-const PAGE_TITLES = {
-  home: "Главная",
-  grades: "Оценки",
-  analytics: "Аналитика",
-  homework: "Домашние задания",
-  calendar: "Календарь",
-  goals: "Цели",
-  achievements: "Достижения",
-  profile: "Профиль",
-  subject: "Предмет"
+const PAGE_NAMES = {
+  home: 'Главная',
+  grades: 'Оценки',
+  analytics: 'Аналитика',
+  homework: 'Домашние задания',
+  calendar: 'Календарь',
+  goals: 'Цели',
+  achievements: 'Достижения',
+  profile: 'Профиль',
+  settings: 'Настройки'
 };
 
 function navigate(page) {
-  if (!PAGE_TITLES[page]) return;
+  if (!PAGE_NAMES[page]) return;
 
-  $$(".page, [id^='view-']").forEach(element => {
-    element.classList.remove("active");
+  activePage = page;
+
+  $$('.page').forEach(element => {
+    element.classList.toggle(
+      'active',
+      element.id === `page-${page}`
+    );
   });
 
-  const view = $(`#view-${page}`);
-  if (view) view.classList.add("active");
-
-  $$(".nav-item, .bottom-nav-item").forEach(button => {
+  $$('.nav-item, .bottom-nav-item').forEach(button => {
     button.classList.toggle(
-      "active",
+      'active',
       button.dataset.page === page
     );
   });
 
-  const title = $("#topbarTitle");
-  if (title) title.textContent = PAGE_TITLES[page];
-
-  const heading = $("#pageTitle");
-  if (heading) heading.textContent = PAGE_TITLES[page];
-
   closeSidebar();
+  closeModal();
 
-  const renderers = {
-    home: renderHome,
-    grades: renderGrades,
-    analytics: renderAnalytics,
-    homework: renderHomework,
-    calendar: renderCalendar,
-    goals: renderGoals,
-    achievements: renderAchievements,
-    profile: renderProfile
-  };
+  if (page === 'home') renderHome();
+  if (page === 'grades') renderGrades();
+  if (page === 'analytics') renderAnalytics();
+  if (page === 'homework') renderHomework();
+  if (page === 'calendar') renderCalendar();
+  if (page === 'goals') renderGoals();
+  if (page === 'achievements') renderAchievements();
+  if (page === 'profile') renderProfile();
+  if (page === 'settings') renderSettings();
 
-  if (renderers[page]) renderers[page]();
-
-  window.scrollTo({ top: 0, behavior: "smooth" });
+  window.scrollTo({ top: 0, behavior: 'smooth' });
 }
 
 function openSidebar() {
-  $("#sidebar")?.classList.add("open");
-  document.body.classList.add("sidebar-open");
+  $('#sidebar')?.classList.add('open');
+  $('.sidebar-backdrop')?.classList.add('open');
 }
 
 function closeSidebar() {
-  $("#sidebar")?.classList.remove("open");
-  document.body.classList.remove("sidebar-open");
+  $('#sidebar')?.classList.remove('open');
+  $('.sidebar-backdrop')?.classList.remove('open');
 }
 
-/* ------------------------------------------------------------
-   6. PROFILE HEADER
------------------------------------------------------------- */
+/* ============================================================
+   09. PROFILE
+   ============================================================ */
 
-function renderIdentity() {
-  const initials = getInitials();
+function renderProfile() {
+  const p = state.profile;
+  const level = calculateLevel();
 
-  const avatarInitials = $("#avatarInitials");
-  const sidebarAvatar = $("#sidebarAvatar");
-  const sidebarName = $("#sidebarName");
-  const sidebarClass = $("#sidebarClass");
+  const name = [p.name, p.surname].filter(Boolean).join(' ') || 'Ученик';
+  const initials = getInitials(p.name, p.surname);
 
-  if (avatarInitials) avatarInitials.textContent = initials;
-  if (sidebarAvatar) sidebarAvatar.textContent = initials;
-  if (sidebarName) sidebarName.textContent = getFullName();
+  const avatar = $('#profileAvatar');
+  const nameNode = $('#profileName');
+  const classNode = $('#profileClass');
 
-  if (sidebarClass) {
-    sidebarClass.textContent = `${data.profile.className || "8"} класс`;
+  if (avatar) avatar.textContent = initials;
+  if (nameNode) nameNode.textContent = name;
+  if (classNode) {
+    classNode.textContent = `${p.className || '8'} класс`;
+  }
+
+  const stats = $('#profileStats');
+
+  if (stats) {
+    stats.innerHTML = `
+      <div class="profile-stats-grid">
+        ${statCard('Оценки', state.grades.length)}
+        ${statCard('Домашние задания', state.homework.filter(h => h.completed).length)}
+        ${statCard('Цели', state.goals.filter(g => g.progress >= 100).length)}
+        ${statCard('Достижения', state.unlockedAchievements.length)}
+      </div>
+    `;
+  }
+
+  const levelNode = $('#profileLevel');
+  if (levelNode) levelNode.textContent = level.level;
+}
+
+function statCard(label, value) {
+  return `
+    <div class="panel stat-card">
+      <span>${escapeHTML(label)}</span>
+      <strong>${escapeHTML(value)}</strong>
+    </div>
+  `;
+}
+
+function renderProfileStats() {
+  if (activePage === 'profile') renderProfile();
+}
+
+/* ============================================================
+   10. SCHEDULE DATA
+   ============================================================ */
+
+function getScheduleForDate(date) {
+  if (!isValidISO(date)) return [];
+
+  if (Array.isArray(state.scheduleOverrides[date])) {
+    return state.scheduleOverrides[date];
+  }
+
+  const day = weekdayIndex(date);
+
+  if (day > 4) return [];
+
+  return state.schedule[day] || [];
+}
+
+function getScheduleForWeekday(day) {
+  return state.schedule[day] || [];
+}
+
+function getSelectedDate() {
+  return state.selectedDate || todayISO();
+}
+
+function selectDate(date) {
+  if (!isValidISO(date)) return;
+
+  state.selectedDate = date;
+  saveSoon();
+  renderHome();
+}
+
+function renderWeekStrip() {
+  const container = $('#weekStrip');
+  if (!container) return;
+
+  const selected = getSelectedDate();
+  const day = weekdayIndex(selected);
+
+  const monday = shiftDate(
+    selected,
+    -day
+  );
+
+  container.innerHTML = [0, 1, 2, 3, 4].map(index => {
+    const date = shiftDate(monday, index);
+    const parsed = parseLocalDate(date);
+    const isToday = date === todayISO();
+    const isSelected = date === selected;
+
+    return `
+      <button
+        class="week-day ${isSelected ? 'active' : ''} ${isToday ? 'today' : ''}"
+        data-action="select-date"
+        data-date="${date}"
+        type="button"
+      >
+        <span>${getShortDay(index)}</span>
+        <span>${parsed.getDate()}</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function renderSchedule() {
+  const container = $('#scheduleList');
+  if (!container) return;
+
+  const date = getSelectedDate();
+  const schedule = getScheduleForDate(date);
+
+  const title = $('#scheduleDateTitle');
+  const subtitle = $('#scheduleDateSubtitle');
+
+  if (title) {
+    title.textContent = getDayName(weekdayIndex(date));
+  }
+
+  if (subtitle) {
+    subtitle.textContent = formatDate(date, {
+      day: 'numeric',
+      month: 'long',
+      year: 'numeric'
+    });
+  }
+
+  if (!schedule.length) {
+    container.innerHTML = emptyState(
+      'На этот день уроков нет',
+      'Можно отдохнуть или добавить занятия вручную.'
+    );
+    return;
+  }
+
+  container.innerHTML = schedule.map((subject, index) => {
+    const isBreak = subject === 'Прогулка / обед';
+
+    return `
+      <button
+        class="schedule-item ${isBreak ? 'schedule-break' : ''}"
+        data-action="open-subject"
+        data-subject="${escapeHTML(subject)}"
+        data-date="${date}"
+        type="button"
+      >
+        <span class="schedule-index">${index + 1}</span>
+
+        <span class="schedule-info">
+          <strong>${escapeHTML(subject)}</strong>
+          <span>${isBreak ? 'Перерыв' : 'Урок'}</span>
+        </span>
+
+        <span class="schedule-arrow">›</span>
+      </button>
+    `;
+  }).join('');
+}
+
+function renderHome() {
+  renderWeekStrip();
+  renderSchedule();
+  renderProgress();
+  renderHomeStats();
+}
+
+function renderHomeStats() {
+  const completed = state.homework.filter(h => h.completed).length;
+  const pending = state.homework.filter(h => !h.completed).length;
+
+  const completedNode = $('#homeCompleted');
+  const pendingNode = $('#homePending');
+
+  if (completedNode) completedNode.textContent = completed;
+  if (pendingNode) pendingNode.textContent = pending;
+
+  const averageNode = $('#homeAverage');
+
+  if (averageNode) {
+    averageNode.textContent = formatAverage(
+      average(state.grades.map(g => g.value))
+    );
   }
 }
 
-/* ------------------------------------------------------------
-   7. HOME AND SCHEDULE
------------------------------------------------------------- */
+function renderProgress() {
+  const level = calculateLevel();
 
-let selectedDate = new Date();
-let selectedWeekday = getWeekday();
-let scheduleMode = data.settings.scheduleMode || "weekdays";
+  const levelNode = $('#levelNumber');
+  const xpNode = $('#xpText');
+  const bar = $('#xpProgress');
 
-function renderHome() {
-  const container = $("#homeContent");
+  if (levelNode) levelNode.textContent = level.level;
+
+  if (xpNode) {
+    xpNode.textContent = `${level.currentXP} / ${level.nextXP} XP`;
+  }
+
+  if (bar) {
+    bar.style.width = `${level.progress}%`;
+  }
+
+  const levelTitle = $('#levelTitle');
+
+  if (levelTitle) {
+    levelTitle.textContent =
+      level.level < 5 ? 'Начинающий' :
+      level.level < 10 ? 'Продвинутый' :
+      level.level < 20 ? 'Опытный' :
+      'Мастер';
+  }
+}
+
+/* ============================================================
+   11. SCHEDULE EDITOR
+   ============================================================ */
+
+function openScheduleEditor() {
+  const date = getSelectedDate();
+  const day = weekdayIndex(date);
+  const isOverride = Array.isArray(state.scheduleOverrides[date]);
+
+  const schedule = getScheduleForDate(date);
+
+  editingScheduleDay = day;
+  editingScheduleDate = isOverride ? date : null;
+
+  openModal('Редактор расписания', `
+    <p class="settings-description">
+      ${escapeHTML(getDayName(day))} · ${escapeHTML(formatDate(date))}
+    </p>
+
+    <div id="scheduleEditorRows" class="list-stack">
+      ${schedule.map((subject, index) => `
+        <div class="form-group">
+          <label>Урок ${index + 1}</label>
+          <div class="inline-actions">
+            <input
+              class="schedule-editor-input"
+              data-index="${index}"
+              value="${escapeHTML(subject)}"
+              placeholder="Название предмета"
+            >
+            <button
+              class="round-button"
+              data-action="remove-schedule-row"
+              data-index="${index}"
+              type="button"
+            >×</button>
+          </div>
+        </div>
+      `).join('')}
+    </div>
+
+    <div class="form-actions">
+      <button class="outline-button" data-action="add-schedule-row">
+        + Добавить урок
+      </button>
+      <button class="outline-button" data-action="reset-schedule-day">
+        Сбросить день
+      </button>
+      <button class="primary-button" data-action="save-schedule">
+        Сохранить
+      </button>
+    </div>
+
+    <p class="subtle-label">
+      Изменения для конкретной даты не изменяют расписание остальных недель.
+    </p>
+  `);
+}
+
+function addScheduleRow() {
+  const container = $('#scheduleEditorRows');
   if (!container) return;
 
-  const today = new Date();
-  const date = selectedDate;
-  const isToday = dateKey(date) === dateKey(today);
+  const index = $$('.schedule-editor-input', container).length;
 
-  const lessons = getScheduleForDate(date);
-  const dayName = DAYS[getWeekday(date)] || "Выходной";
+  const wrapper = document.createElement('div');
+  wrapper.className = 'form-group';
 
-  const greeting = data.profile.firstName
-    ? `Привет, ${escapeHTML(data.profile.firstName)}.`
-    : "Твоя учебная неделя.";
+  wrapper.innerHTML = `
+    <label>Урок ${index + 1}</label>
+    <div class="inline-actions">
+      <input
+        class="schedule-editor-input"
+        data-index="${index}"
+        placeholder="Название предмета"
+      >
+      <button
+        class="round-button"
+        data-action="remove-schedule-row"
+        data-index="${index}"
+        type="button"
+      >×</button>
+    </div>
+  `;
 
-  const weekdayButtons = DAYS.map((day, index) => `
-    <button
-      class="weekday-button ${getWeekday(date) === index ? "active" : ""}"
-      data-action="select-weekday"
-      data-day="${index}">
-      <span>${SHORT_DAYS[index]}</span>
-      <strong>${day.slice(0, 2)}</strong>
-    </button>
-  `).join("");
+  container.appendChild(wrapper);
+}
 
-  const lessonHTML = lessons.length
-    ? lessons.map((subject, index) => {
-        const isBreak = subject === "Прогулка / обед";
+function removeScheduleRow(index) {
+  const container = $('#scheduleEditorRows');
+  const input = container?.querySelector(
+    `.schedule-editor-input[data-index="${index}"]`
+  );
 
-        return `
-          <button
-            class="lesson-card ${isBreak ? "break-card" : ""}"
-            data-action="open-subject"
-            data-subject="${escapeHTML(subject)}"
-            data-index="${index}">
-            <span class="lesson-number">${String(index + 1).padStart(2, "0")}</span>
-            <span class="lesson-main">
-              <span class="lesson-name">${escapeHTML(subject)}</span>
-              <span class="lesson-description">
-                ${isBreak ? "Перерыв" : "Открыть информацию о занятии"}
-              </span>
-            </span>
-            <span class="lesson-arrow">↗</span>
-          </button>
-        `;
-      }).join("")
+  input?.closest('.form-group')?.remove();
+
+  $$('.schedule-editor-input', container).forEach((item, i) => {
+    item.dataset.index = i;
+    const label = item.closest('.form-group')?.querySelector('label');
+    if (label) label.textContent = `Урок ${i + 1}`;
+
+    const removeButton = item.parentElement?.querySelector('[data-action="remove-schedule-row"]');
+    if (removeButton) removeButton.dataset.index = i;
+  });
+}
+
+function saveSchedule() {
+  const subjects = $$('.schedule-editor-input')
+    .map(input => input.value.trim())
+    .filter(Boolean);
+
+  const date = getSelectedDate();
+
+  if (editingScheduleDate) {
+    state.scheduleOverrides[editingScheduleDate] = subjects;
+  } else {
+    state.schedule[editingScheduleDay] = subjects;
+  }
+
+  saveData();
+  closeModal();
+  renderHome();
+  toast('Расписание сохранено', 'success');
+}
+
+function resetScheduleDay() {
+  const date = getSelectedDate();
+
+  if (Array.isArray(state.scheduleOverrides[date])) {
+    delete state.scheduleOverrides[date];
+  } else {
+    state.schedule[weekdayIndex(date)] =
+      clone(DEFAULT_SCHEDULE[weekdayIndex(date)] || []);
+  }
+
+  saveData();
+  closeModal();
+  renderHome();
+  toast('Расписание восстановлено', 'success');
+}
+
+/* ============================================================
+   12. SUBJECT DETAILS
+   ============================================================ */
+
+function openSubject(subject, date) {
+  activeSubject = subject;
+
+  const grades = state.grades.filter(g => g.subject === subject);
+  const homework = state.homework.filter(h => h.subject === subject);
+
+  const subjectAverage = average(grades.map(g => g.value));
+
+  const gradesHTML = grades.length
+    ? grades.slice().reverse().slice(0, 8).map(g => `
+      <div class="grade-history-item">
+        <div>
+          <strong>${escapeHTML(g.subject)}</strong>
+          <small>${escapeHTML(formatDate(g.date))}</small>
+        </div>
+        <span></span>
+        <span class="grade-value">${g.value}</span>
+      </div>
+    `).join('')
+    : '<p class="subtle-label">Оценок пока нет.</p>';
+
+  const homeworkHTML = homework.length
+    ? homework.map(h => `
+      <div class="list-row">
+        <div class="list-row-main">
+          <strong>${escapeHTML(h.title)}</strong>
+          <small>${h.completed ? 'Выполнено' : 'Не выполнено'}</small>
+        </div>
+      </div>
+    `).join('')
+    : '<p class="subtle-label">Домашних заданий пока нет.</p>';
+
+  openModal(subject, `
+    <div class="grade-overview-grid">
+      <div class="panel">
+        <span class="subtle-label">СРЕДНИЙ БАЛЛ</span>
+        <div class="average-number">
+          <strong>${formatAverage(subjectAverage)}</strong>
+        </div>
+      </div>
+
+      <div class="panel">
+        <span class="subtle-label">ОЦЕНОК</span>
+        <div class="average-number">
+          <strong>${grades.length}</strong>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>Последние оценки</h2>
+        <button class="text-button" data-action="add-grade-subject">
+          + Добавить
+        </button>
+      </div>
+      <div class="grade-history-list">${gradesHTML}</div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>Домашние задания</h2>
+        <button class="text-button" data-action="add-homework-subject">
+          + Добавить
+        </button>
+      </div>
+      <div class="list-stack">${homeworkHTML}</div>
+    </div>
+  `);
+}
+
+/* ============================================================
+   13. GRADES
+   ============================================================ */
+
+function renderGrades() {
+  const content = $('#gradesContent');
+  if (!content) return;
+
+  const grades = state.grades;
+  const avg = average(grades.map(g => g.value));
+
+  const subjects = [...new Set(grades.map(g => g.subject))];
+
+  const averageDisplay = state.settings.averageView === 'gauge'
+    ? `
+      <div class="average-visual">
+        <div class="average-number">
+          <strong>${formatAverage(avg)}</strong>
+          <span>из 5.00</span>
+        </div>
+      </div>
+    `
     : `
-      <div class="empty-state">
-        <span class="empty-icon">◷</span>
-        <strong>На этот день уроков нет</strong>
-        <p>Выходной или расписание ещё не заполнено.</p>
+      <div class="average-number">
+        <strong>${formatAverage(avg)}</strong>
+        <span>из 5.00</span>
+      </div>
+      <div class="progress-track">
+        <div style="width:${avg / 5 * 100}%"></div>
       </div>
     `;
 
-  container.innerHTML = `
-    <div class="page-heading home-heading">
-      <div>
-        <span class="eyebrow">SCHOOL OS / HOME</span>
-        <h1>${greeting}</h1>
-        <p class="page-description">
-          <span class="status-pulse"></span>
-          ${isToday ? "Сегодня" : "Выбранный день"} · ${escapeHTML(formatDate(date))}
+  const subjectCards = subjects.length
+    ? subjects.map(subject => {
+      const items = grades.filter(g => g.subject === subject);
+      const subjectAvg = average(items.map(g => g.value));
+
+      return `
+        <button
+          class="subject-card"
+          data-action="open-subject"
+          data-subject="${escapeHTML(subject)}"
+          type="button"
+        >
+          <div class="subject-card-header">
+            <strong>${escapeHTML(subject)}</strong>
+            <span class="subject-average">${formatAverage(subjectAvg)}</span>
+          </div>
+          <div class="progress-track">
+            <div style="width:${subjectAvg / 5 * 100}%"></div>
+          </div>
+          <div class="subject-card-footer">
+            <span>${items.length} оценок</span>
+            <span>Подробнее ›</span>
+          </div>
+        </button>
+      `;
+    }).join('')
+    : emptyState('Пока нет оценок', 'Добавь первую оценку, чтобы начать статистику.');
+
+  const history = grades.length
+    ? grades.slice().sort((a, b) => b.date.localeCompare(a.date)).map(g => `
+      <div class="grade-history-item">
+        <div>
+          <strong>${escapeHTML(g.subject)}</strong>
+          <small>${escapeHTML(formatDate(g.date))}${g.note ? ` · ${escapeHTML(g.note)}` : ''}</small>
+        </div>
+        <span></span>
+        <button
+          class="grade-value"
+          data-action="edit-grade"
+          data-id="${g.id}"
+          type="button"
+        >${g.value}</button>
+      </div>
+    `).join('')
+    : emptyState('История пуста', 'Добавленные оценки появятся здесь.');
+
+  content.innerHTML = `
+    <div class="grade-overview-grid">
+      <div class="panel average-panel">
+        <div class="panel-heading">
+          <div>
+            <span class="eyebrow">ОБЩИЙ РЕЗУЛЬТАТ</span>
+            <h2>Средний балл</h2>
+          </div>
+          <select data-action="average-view">
+            <option value="gauge" ${state.settings.averageView === 'gauge' ? 'selected' : ''}>Шкала</option>
+            <option value="line" ${state.settings.averageView === 'line' ? 'selected' : ''}>Линия</option>
+          </select>
+        </div>
+        ${averageDisplay}
+        <p class="average-caption">
+          ${grades.length ? `На основе ${grades.length} оценок` : 'Пока нет данных'}
         </p>
       </div>
 
-      <div class="home-date-block">
-        <span>${escapeHTML(dayName)}</span>
-        <strong>${date.toLocaleDateString("ru-RU", {
-          day: "2-digit",
-          month: "long"
-        })}</strong>
+      <div class="grade-stat-stack">
+        <div class="panel stat-card">
+          <span>Всего оценок</span>
+          <strong>${grades.length}</strong>
+        </div>
+        <div class="panel stat-card">
+          <span>Предметов</span>
+          <strong>${subjects.length}</strong>
+        </div>
       </div>
     </div>
 
-    <section class="schedule-section">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">YOUR DAY</span>
-          <h2>Расписание</h2>
-        </div>
-
-        <button class="secondary-button"
-          data-action="edit-schedule">
-          Редактировать ↗
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>Предметы</h2>
+        <button class="primary-button" data-action="add-grade">
+          + Оценка
         </button>
       </div>
-
-      <div class="schedule-toolbar">
-        <div class="schedule-mode-switch">
-          <button class="mode-button ${scheduleMode === "weekdays" ? "active" : ""}"
-            data-action="schedule-mode" data-mode="weekdays">
-            Дни недели
-          </button>
-
-          <button class="mode-button ${scheduleMode === "dates" ? "active" : ""}"
-            data-action="schedule-mode" data-mode="dates">
-            Даты
-          </button>
-        </div>
-
-        <div class="schedule-navigation">
-          <button class="icon-button small"
-            data-action="schedule-prev" aria-label="Предыдущий день">‹</button>
-
-          <span>${escapeHTML(dayName)}</span>
-
-          <button class="icon-button small"
-            data-action="schedule-next" aria-label="Следующий день">›</button>
-        </div>
-      </div>
-
-      ${scheduleMode === "weekdays" ? `
-        <div class="weekday-selector">${weekdayButtons}</div>
-      ` : `
-        <div class="date-selector">
-          <div class="date-selector-heading">
-            <span>ВЫБРАТЬ ДАТУ</span>
-            <input type="date" id="scheduleDateInput" value="${dateKey(date)}">
-          </div>
-        </div>
-      `}
-
-      <div class="schedule-summary">
-        <div>
-          <span class="summary-label">ВЫБРАННЫЙ ДЕНЬ</span>
-          <strong>${escapeHTML(dayName)}</strong>
-        </div>
-
-        <div class="summary-count">
-          <strong>${lessons.filter(s => s !== "Прогулка / обед").length}</strong>
-          <span>занятий</span>
-        </div>
-      </div>
-
-      <div class="schedule-list">${lessonHTML}</div>
-    </section>
-
-    <section class="home-footer">
-      <div class="home-footer-card">
-        <div class="home-footer-icon">✦</div>
-        <div>
-          <span class="eyebrow">YOUR PROGRESS</span>
-          <strong>Уровень ${data.level} · ${data.xp} XP</strong>
-          <p>Выполняй домашние задания и отмечай достижения, чтобы накапливать опыт.</p>
-        </div>
-      </div>
-    </section>
-  `;
-}
-
-function selectWeekday(index) {
-  const date = new Date(selectedDate);
-  const currentDay = getWeekday(date);
-
-  date.setDate(date.getDate() + (index - currentDay));
-
-  selectedDate = date;
-  renderHome();
-}
-
-function changeScheduleDate(amount) {
-  const date = new Date(selectedDate);
-  date.setDate(date.getDate() + amount);
-  selectedDate = date;
-  renderHome();
-}
-
-function setScheduleMode(mode) {
-  scheduleMode = mode;
-  data.settings.scheduleMode = mode;
-  saveData();
-  renderHome();
-}
-
-/* ------------------------------------------------------------
-   8. SUBJECT DETAILS
------------------------------------------------------------- */
-
-function openSubject(subject, index = 0) {
-  const isBreak = subject === "Прогулка / обед";
-
-  const relatedHomework = data.homework.filter(
-    item => item.subject === subject
-  );
-
-  const relatedGrades = data.grades.filter(
-    item => item.subject === subject
-  );
-
-  const average = relatedGrades.length
-    ? (
-        relatedGrades.reduce((sum, item) => sum + Number(item.value), 0) /
-        relatedGrades.length
-      ).toFixed(2)
-    : "—";
-
-  const content = $("#subjectContent");
-
-  if (content) {
-    content.innerHTML = `
-      <div class="page-heading">
-        <div>
-          <span class="eyebrow">SUBJECT / DETAILS</span>
-          <h1>${escapeHTML(subject)}</h1>
-          <p class="page-description">Информация о предмете.</p>
-        </div>
-      </div>
-
-      <div class="analytics-overview-grid">
-        <div class="stat-card">
-          <span class="eyebrow">СРЕДНИЙ БАЛЛ</span>
-          <strong>${average}</strong>
-        </div>
-
-        <div class="stat-card">
-          <span class="eyebrow">ОЦЕНОК</span>
-          <strong>${relatedGrades.length}</strong>
-        </div>
-      </div>
-
-      <section class="content-section">
-        <div class="section-heading">
-          <h2>Домашние задания</h2>
-          <button class="primary-button"
-            data-action="add-homework"
-            data-subject="${escapeHTML(subject)}">
-            + Добавить
-          </button>
-        </div>
-
-        <div class="homework-list">
-          ${relatedHomework.length ? relatedHomework.map(item => `
-            <div class="homework-item ${item.completed ? "completed" : ""}">
-              <button class="homework-check"
-                data-action="toggle-homework"
-                data-id="${item.id}"
-                aria-label="Отметить выполнение"></button>
-
-              <div class="homework-item-content">
-                <strong class="homework-title">${escapeHTML(item.title)}</strong>
-                <span class="homework-deadline">${escapeHTML(item.deadline || "Без срока")}</span>
-              </div>
-            </div>
-          `).join("") : `
-            <div class="empty-state">
-              <strong>Пока нет заданий</strong>
-              <p>Добавленные задания появятся здесь.</p>
-            </div>
-          `}
-        </div>
-      </section>
-    `;
-  }
-
-  navigate("subject");
-}
-
-/* ------------------------------------------------------------
-   9. GRADES
------------------------------------------------------------- */
-
-function renderGrades() {
-  const container = $("#gradesContent");
-  if (!container) return;
-
-  const average = getAverage();
-  const displayAverage = data.grades.length ? average.toFixed(2) : "—";
-
-  const subjectStats = SUBJECTS.map(subject => {
-    const grades = data.grades.filter(g => g.subject === subject);
-
-    if (!grades.length) return null;
-
-    const avg = grades.reduce(
-      (sum, grade) => sum + Number(grade.value), 0
-    ) / grades.length;
-
-    return { subject, average: avg, count: grades.length };
-  }).filter(Boolean);
-
-  const history = [...data.grades].sort(
-    (a, b) => new Date(b.date) - new Date(a.date)
-  );
-
-  const gauge = data.settings.gradeDisplay === "gauge";
-
-  container.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <span class="eyebrow">ACADEMIC RECORD</span>
-        <h1>Оценки</h1>
-        <p class="page-description">История результатов и средний балл.</p>
-      </div>
-
-      <button class="primary-button" data-action="add-grade">+ Оценка</button>
+      <div class="subjects-grid">${subjectCards}</div>
     </div>
 
-    <section class="grades-overview">
-      <div class="grade-average-card">
-        <div class="card-topline">
-          <div>
-            <span class="eyebrow">OVERALL AVERAGE</span>
-            <h2 style="margin:7px 0 0;font-size:16px">Средний балл</h2>
-          </div>
-
-          <div class="segmented-control">
-            <button class="${gauge ? "active" : ""}"
-              data-action="grade-display" data-mode="gauge">Дуга</button>
-            <button class="${!gauge ? "active" : ""}"
-              data-action="grade-display" data-mode="linear">Линия</button>
-          </div>
-        </div>
-
-        ${gauge ? `
-          <div class="grade-gauge-container">
-            <div class="grade-gauge">
-              <div style="
-                position:absolute;
-                inset:0;
-                border:12px solid ${getGradeColor(average)};
-                border-bottom:0;
-                border-radius:200px 200px 0 0;
-                clip-path:inset(0 0 0 0);
-                opacity:${data.grades.length ? 1 : .15};
-              "></div>
-
-              <div class="grade-gauge-inner">
-                <strong>${displayAverage}</strong>
-                <span>из 5.00</span>
-              </div>
-            </div>
-          </div>
-        ` : `
-          <div class="grade-linear-container">
-            <div class="grade-linear-track">
-              <div class="grade-linear-fill"
-                style="width:${data.grades.length ? average / 5 * 100 : 0}%;
-                background:${getGradeColor(average)}"></div>
-            </div>
-
-            <div class="grade-linear-labels">
-              <span>0</span><span>1</span><span>2</span>
-              <span>3</span><span>4</span><span>5</span>
-            </div>
-          </div>
-        `}
-
-        <div class="grade-average-footer">
-          <span class="grade-status-dot"></span>
-          ${data.grades.length ? `Всего оценок: ${data.grades.length}` : "Добавь первую оценку"}
-        </div>
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>История оценок</h2>
+        <span class="subtle-label">${grades.length} записей</span>
       </div>
-    </section>
-
-    <section class="content-section">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">BY SUBJECT</span>
-          <h2>Предметы</h2>
-        </div>
-      </div>
-
-      <div class="subject-grid">
-        ${subjectStats.length ? subjectStats.map(item => `
-          <div class="subject-card">
-            <strong>${escapeHTML(item.subject)}</strong>
-            <span>${item.average.toFixed(2)} / 5 · ${item.count} оценок</span>
-          </div>
-        `).join("") : `
-          <div class="empty-state" style="grid-column:1/-1">
-            <strong>Пока нет оценок</strong>
-            <p>Добавь оценки, чтобы увидеть статистику по предметам.</p>
-          </div>
-        `}
-      </div>
-    </section>
-
-    <section class="content-section">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">HISTORY</span>
-          <h2>Последние оценки</h2>
-        </div>
-      </div>
-
-      <div class="grade-history-list">
-        ${history.length ? history.map(grade => `
-          <div class="grade-history-item">
-            <div class="grade-history-subject">
-              <strong>${escapeHTML(grade.subject)}</strong>
-              <span>${escapeHTML(formatDate(new Date(grade.date)))}
-                ${grade.comment ? " · " + escapeHTML(grade.comment) : ""}
-              </span>
-            </div>
-
-            <span class="grade-value">${grade.value}</span>
-
-            <button class="icon-button small"
-              data-action="delete-grade"
-              data-id="${grade.id}"
-              aria-label="Удалить оценку">×</button>
-          </div>
-        `).join("") : `
-          <div class="empty-state">
-            <strong>История пока пуста</strong>
-            <p>Здесь будут отображаться добавленные оценки.</p>
-          </div>
-        `}
-      </div>
-    </section>
+      <div class="grade-history-list">${history}</div>
+    </div>
   `;
+
+  renderHomeStats();
 }
 
-function openGradeForm() {
-  openModal(
-    "Новая оценка",
-    `
-      <form id="gradeForm">
-        <label class="form-field">
-          <span>Предмет</span>
-          <select name="subject" required>
-            ${SUBJECTS.map(s => `<option value="${escapeHTML(s)}">${escapeHTML(s)}</option>`).join("")}
-          </select>
-        </label>
+function openGradeForm(existing = null, presetSubject = '') {
+  const subjects = [...new Set([
+    ...Object.values(state.schedule).flat(),
+    ...state.grades.map(g => g.subject)
+  ])].filter(s => s !== 'Прогулка / обед');
 
-        <label class="form-field">
-          <span>Оценка</span>
-          <select name="value" required>
-            <option value="5">5 — отлично</option>
-            <option value="4">4 — хорошо</option>
-            <option value="3">3 — удовлетворительно</option>
-            <option value="2">2 — неудовлетворительно</option>
-          </select>
-        </label>
+  const options = subjects.map(subject => `
+    <option value="${escapeHTML(subject)}"
+      ${subject === (existing?.subject || presetSubject) ? 'selected' : ''}>
+      ${escapeHTML(subject)}
+    </option>
+  `).join('');
 
-        <label class="form-field">
-          <span>Комментарий</span>
-          <input name="comment" maxlength="100" placeholder="Необязательно">
-        </label>
+  openModal(existing ? 'Редактировать оценку' : 'Новая оценка', `
+    <form id="gradeForm">
+      <input type="hidden" name="id" value="${escapeHTML(existing?.id || '')}">
 
-        <label class="form-field">
-          <span>Дата</span>
-          <input name="date" type="date" value="${dateKey(new Date())}" required>
-        </label>
-      </form>
-    `,
-    `<button class="secondary-button" data-action="close-modal">Отмена</button>
-     <button class="primary-button" data-action="save-grade">Сохранить</button>`
-  );
+      <div class="form-group">
+        <label>Предмет</label>
+        <input
+          name="subject"
+          list="subjectOptions"
+          value="${escapeHTML(existing?.subject || presetSubject)}"
+          placeholder="Например, Алгебра"
+          required
+        >
+        <datalist id="subjectOptions">${options}</datalist>
+      </div>
+
+      <div class="form-group">
+        <label>Оценка</label>
+        <select name="value" required>
+          ${[2,3,4,5].map(v => `
+            <option value="${v}" ${Number(existing?.value) === v ? 'selected' : ''}>
+              ${v}
+            </option>
+          `).join('')}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Дата</label>
+        <input
+          type="date"
+          name="date"
+          value="${escapeHTML(existing?.date || todayISO())}"
+          required
+        >
+      </div>
+
+      <div class="form-group">
+        <label>Комментарий</label>
+        <input
+          name="note"
+          value="${escapeHTML(existing?.note || '')}"
+          placeholder="Необязательно"
+        >
+      </div>
+
+      <div class="form-actions">
+        ${existing ? `
+          <button type="button" class="danger-button" data-action="delete-grade" data-id="${existing.id}">
+            Удалить
+          </button>
+        ` : ''}
+        <button type="submit" class="primary-button">Сохранить</button>
+      </div>
+    </form>
+  `);
 }
 
-function saveGrade() {
-  const form = $("#gradeForm");
-  if (!form || !form.reportValidity()) return;
+function saveGrade(form) {
+  const data = new FormData(form);
 
-  const values = new FormData(form);
+  const id = String(data.get('id') || '');
+  const subject = String(data.get('subject') || '').trim();
+  const value = Number(data.get('value'));
+  const date = String(data.get('date') || todayISO());
 
-  data.grades.push({
-    id: uid(),
-    subject: values.get("subject"),
-    value: Number(values.get("value")),
-    comment: values.get("comment") || "",
-    date: values.get("date")
-  });
+  if (!subject || ![2,3,4,5].includes(value) || !isValidISO(date)) {
+    toast('Проверь данные оценки', 'error');
+    return;
+  }
+
+  const item = {
+    id: id || uid(),
+    subject,
+    value,
+    date,
+    note: String(data.get('note') || '').trim()
+  };
+
+  const index = state.grades.findIndex(g => g.id === id);
+
+  if (index >= 0) {
+    state.grades[index] = item;
+  } else {
+    state.grades.push(item);
+    addXP(10, 'Новая оценка');
+  }
 
   saveData();
   checkAchievements();
   closeModal();
   renderGrades();
-  renderAnalytics();
-  showToast("Оценка добавлена");
+  renderHomeStats();
+  toast('Оценка сохранена', 'success');
 }
 
-/* ------------------------------------------------------------
-   10. HOMEWORK
------------------------------------------------------------- */
+function deleteGrade(id) {
+  state.grades = state.grades.filter(g => g.id !== id);
+  saveData();
+  closeModal();
+  renderGrades();
+  toast('Оценка удалена');
+}
 
-function renderHomework() {
-  const container = $("#homeworkContent");
-  if (!container) return;
+/* ============================================================
+   14. ANALYTICS
+   ============================================================ */
 
-  const completed = data.homework.filter(h => h.completed).length;
-  const pending = data.homework.length - completed;
+function renderAnalytics() {
+  const content = $('#analyticsContent');
+  if (!content) return;
 
-  const sorted = [...data.homework].sort((a, b) => {
-    if (a.completed !== b.completed) return a.completed ? 1 : -1;
-    return String(a.deadline || "").localeCompare(String(b.deadline || ""));
-  });
+  const grades = state.grades;
+  const avg = average(grades.map(g => g.value));
 
-  container.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <span class="eyebrow">TASK MANAGER</span>
-        <h1>Домашние задания</h1>
-        <p class="page-description">Все задания в одном месте.</p>
-      </div>
+  const subjects = [...new Set(grades.map(g => g.subject))];
 
-      <button class="primary-button" data-action="add-homework">+ Добавить</button>
+  const distribution = [5,4,3,2].map(value => ({
+    value,
+    count: grades.filter(g => g.value === value).length
+  }));
+
+  const completed = state.homework.filter(h => h.completed).length;
+  const total = state.homework.length;
+
+  const bars = subjects.length
+    ? subjects.map(subject => {
+      const subjectGrades = grades.filter(g => g.subject === subject);
+      const value = average(subjectGrades.map(g => g.value));
+
+      return `
+        <div class="analytics-bar-row">
+          <span class="analytics-bar-label">${escapeHTML(subject)}</span>
+          <div class="analytics-bar-track">
+            <div class="analytics-bar-fill" style="width:${value / 5 * 100}%"></div>
+          </div>
+          <span class="analytics-bar-value">${formatAverage(value)}</span>
+        </div>
+      `;
+    }).join('')
+    : emptyState('Недостаточно данных', 'Добавь оценки по предметам.');
+
+  const distributionHTML = distribution.map(item => `
+    <div class="distribution-item">
+      <strong>${item.count}</strong>
+      <span>${item.value}</span>
+    </div>
+  `).join('');
+
+  content.innerHTML = `
+    <div class="analytics-stats-grid">
+      ${statCard('Средний балл', formatAverage(avg))}
+      ${statCard('Всего оценок', grades.length)}
+      ${statCard('Предметов', subjects.length)}
+      ${statCard('Выполнено ДЗ', completed)}
     </div>
 
-    <div class="homework-stats">
-      <div class="stat-card">
-        <span class="eyebrow">ВСЕГО</span>
-        <strong>${data.homework.length}</strong>
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>Успеваемость по предметам</h2>
       </div>
+      ${bars}
+    </div>
 
-      <div class="stat-card">
-        <span class="eyebrow">В РАБОТЕ</span>
-        <strong>${pending}</strong>
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>Распределение оценок</h2>
       </div>
+      <div class="distribution-grid">${distributionHTML}</div>
+    </div>
 
-      <div class="stat-card">
-        <span class="eyebrow">ГОТОВО</span>
-        <strong>${completed}</strong>
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>Домашние задания</h2>
+        <span class="subtle-label">${total ? Math.round(completed / total * 100) : 0}% выполнено</span>
+      </div>
+      <div class="progress-track">
+        <div style="width:${total ? completed / total * 100 : 0}%"></div>
+      </div>
+      <div class="progress-caption">
+        <span>${completed} выполнено</span>
+        <span>${total - completed} осталось</span>
       </div>
     </div>
 
-    <section class="content-section">
-      <div class="section-heading">
-        <h2>Список заданий</h2>
-        <span class="eyebrow">${completed}/${data.homework.length} DONE</span>
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>Общая статистика</h2>
       </div>
-
-      <div class="homework-list">
-        ${sorted.length ? sorted.map(item => `
-          <div class="homework-item ${item.completed ? "completed" : ""}">
-            <button class="homework-check"
-              data-action="toggle-homework"
-              data-id="${item.id}"
-              aria-label="Изменить статус"></button>
-
-            <div class="homework-item-content">
-              <strong class="homework-title">${escapeHTML(item.title)}</strong>
-              <span class="homework-subject">${escapeHTML(item.subject)}</span>
-              <span class="homework-deadline">${item.deadline ? "До " + escapeHTML(item.deadline) : "Без срока"}</span>
-            </div>
-
-            <button class="icon-button small homework-more"
-              data-action="delete-homework"
-              data-id="${item.id}"
-              aria-label="Удалить задание">×</button>
-          </div>
-        `).join("") : `
-          <div class="empty-state">
-            <span class="empty-icon">✓</span>
-            <strong>Заданий пока нет</strong>
-            <p>Добавь домашнюю работу, чтобы не потерять её.</p>
-          </div>
-        `}
+      <div class="mini-stat-row">
+        <span>Получено пятёрок</span>
+        <strong>${grades.filter(g => g.value === 5).length}</strong>
       </div>
-    </section>
+      <div class="mini-stat-row">
+        <span>Получено четвёрок</span>
+        <strong>${grades.filter(g => g.value === 4).length}</strong>
+      </div>
+      <div class="mini-stat-row">
+        <span>Получено троек</span>
+        <strong>${grades.filter(g => g.value === 3).length}</strong>
+      </div>
+      <div class="mini-stat-row">
+        <span>Получено двоек</span>
+        <strong>${grades.filter(g => g.value === 2).length}</strong>
+      </div>
+    </div>
   `;
 }
 
-function openHomeworkForm(subject = "") {
-  openModal(
-    "Новое задание",
-    `
-      <form id="homeworkForm">
-        <label class="form-field">
-          <span>Название задания</span>
-          <input name="title" required maxlength="160" placeholder="Например, упражнения 5–8">
-        </label>
+/* ============================================================
+   15. HOMEWORK
+   ============================================================ */
 
-        <label class="form-field">
-          <span>Предмет</span>
-          <select name="subject" required>
-            ${SUBJECTS.map(s => `
-              <option value="${escapeHTML(s)}" ${s === subject ? "selected" : ""}>
-                ${escapeHTML(s)}
-              </option>
-            `).join("")}
-          </select>
-        </label>
+function renderHomework() {
+  const content = $('#homeworkContent');
+  if (!content) return;
 
-        <label class="form-field">
-          <span>Срок выполнения</span>
-          <input name="deadline" type="date">
-        </label>
+  const all = state.homework;
+  const completed = all.filter(h => h.completed);
+  const pending = all.filter(h => !h.completed);
 
-        <label class="form-field">
-          <span>Дополнительная информация</span>
-          <textarea name="description" maxlength="500" placeholder="Необязательно"></textarea>
-        </label>
-      </form>
-    `,
-    `<button class="secondary-button" data-action="close-modal">Отмена</button>
-     <button class="primary-button" data-action="save-homework">Добавить</button>`
-  );
+  let filtered = all;
+
+  if (homeworkFilter === 'pending') {
+    filtered = pending;
+  } else if (homeworkFilter === 'completed') {
+    filtered = completed;
+  } else if (homeworkFilter === 'today') {
+    filtered = all.filter(h => h.dueDate === todayISO());
+  }
+
+  const cards = filtered.length
+    ? filtered
+      .slice()
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
+      .map(h => `
+        <div class="homework-card ${h.completed ? 'completed' : ''}">
+          <input
+            type="checkbox"
+            class="homework-checkbox"
+            data-action="toggle-homework"
+            data-id="${h.id}"
+            ${h.completed ? 'checked' : ''}
+            aria-label="Выполнено"
+          >
+
+          <div class="homework-content">
+            <div class="homework-title">${escapeHTML(h.title)}</div>
+            <div class="homework-meta">
+              <span>${escapeHTML(h.subject)}</span>
+              <span>${escapeHTML(formatDate(h.dueDate))}</span>
+              <span class="priority-tag priority-${h.priority}">
+                ${{high:'Высокий',medium:'Средний',low:'Низкий'}[h.priority]}
+              </span>
+            </div>
+          </div>
+
+          <button
+            class="round-button"
+            data-action="edit-homework"
+            data-id="${h.id}"
+            type="button"
+          >···</button>
+        </div>
+      `).join('')
+    : emptyState(
+      'Заданий нет',
+      homeworkFilter === 'completed'
+        ? 'Пока нет выполненных заданий.'
+        : 'Добавь первое домашнее задание.'
+    );
+
+  content.innerHTML = `
+    <div class="homework-summary">
+      <div class="homework-summary-item">
+        <span>Всего</span>
+        <strong>${all.length}</strong>
+      </div>
+      <div class="homework-summary-item">
+        <span>Выполнено</span>
+        <strong>${completed.length}</strong>
+      </div>
+      <div class="homework-summary-item">
+        <span>Осталось</span>
+        <strong>${pending.length}</strong>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="panel-heading">
+        <h2>Домашние задания</h2>
+        <button class="primary-button" data-action="add-homework">
+          + Добавить
+        </button>
+      </div>
+
+      <div class="filter-row">
+        ${[
+          ['all', 'Все'],
+          ['pending', 'Активные'],
+          ['today', 'На сегодня'],
+          ['completed', 'Выполненные']
+        ].map(([key, label]) => `
+          <button
+            class="filter-button ${homeworkFilter === key ? 'active' : ''}"
+            data-action="homework-filter"
+            data-filter="${key}"
+            type="button"
+          >${label}</button>
+        `).join('')}
+      </div>
+
+      <div class="homework-list">${cards}</div>
+    </div>
+  `;
 }
 
-function saveHomework() {
-  const form = $("#homeworkForm");
-  if (!form || !form.reportValidity()) return;
+function openHomeworkForm(existing = null, presetSubject = '') {
+  const subjects = [...new Set([
+    ...Object.values(state.schedule).flat(),
+    ...state.grades.map(g => g.subject)
+  ])].filter(s => s !== 'Прогулка / обед');
 
-  const values = new FormData(form);
+  openModal(existing ? 'Редактировать задание' : 'Новое задание', `
+    <form id="homeworkForm">
+      <input type="hidden" name="id" value="${escapeHTML(existing?.id || '')}">
 
-  data.homework.push({
-    id: uid(),
-    title: values.get("title").trim(),
-    subject: values.get("subject"),
-    deadline: values.get("deadline") || "",
-    description: values.get("description") || "",
-    completed: false,
-    createdAt: new Date().toISOString()
-  });
+      <div class="form-group">
+        <label>Название задания</label>
+        <input
+          name="title"
+          value="${escapeHTML(existing?.title || '')}"
+          placeholder="Например, упражнения 1–5"
+          required
+        >
+      </div>
+
+      <div class="form-group">
+        <label>Предмет</label>
+        <input
+          name="subject"
+          list="homeworkSubjects"
+          value="${escapeHTML(existing?.subject || presetSubject)}"
+          placeholder="Предмет"
+          required
+        >
+        <datalist id="homeworkSubjects">
+          ${subjects.map(s => `<option value="${escapeHTML(s)}"></option>`).join('')}
+        </datalist>
+      </div>
+
+      <div class="form-group">
+        <label>Срок выполнения</label>
+        <input
+          type="date"
+          name="dueDate"
+          value="${escapeHTML(existing?.dueDate || todayISO())}"
+          required
+        >
+      </div>
+
+      <div class="form-group">
+        <label>Приоритет</label>
+        <select name="priority">
+          <option value="low" ${existing?.priority === 'low' ? 'selected' : ''}>Низкий</option>
+          <option value="medium" ${!existing || existing.priority === 'medium' ? 'selected' : ''}>Средний</option>
+          <option value="high" ${existing?.priority === 'high' ? 'selected' : ''}>Высокий</option>
+        </select>
+      </div>
+
+      <div class="form-actions">
+        ${existing ? `
+          <button
+            class="danger-button"
+            type="button"
+            data-action="delete-homework"
+            data-id="${existing.id}"
+          >Удалить</button>
+        ` : ''}
+        <button class="primary-button" type="submit">Сохранить</button>
+      </div>
+    </form>
+  `);
+}
+
+function saveHomework(form) {
+  const data = new FormData(form);
+  const id = String(data.get('id') || '');
+
+  const title = String(data.get('title') || '').trim();
+  const subject = String(data.get('subject') || '').trim();
+  const dueDate = String(data.get('dueDate') || '');
+
+  if (!title || !subject || !isValidISO(dueDate)) {
+    toast('Проверь заполненные поля', 'error');
+    return;
+  }
+
+  const existing = state.homework.find(h => h.id === id);
+
+  const item = {
+    id: id || uid(),
+    title,
+    subject,
+    dueDate,
+    priority: String(data.get('priority') || 'medium'),
+    completed: existing?.completed || false,
+    completedAt: existing?.completedAt || null
+  };
+
+  const index = state.homework.findIndex(h => h.id === id);
+
+  if (index >= 0) {
+    state.homework[index] = item;
+  } else {
+    state.homework.push(item);
+  }
 
   saveData();
   closeModal();
   renderHomework();
   checkAchievements();
-  showToast("Задание добавлено");
+  toast('Задание сохранено', 'success');
 }
 
-function toggleHomework(id) {
-  const item = data.homework.find(h => h.id === id);
-  if (!item) return;
+function toggleHomework(id, checked) {
+  const item = state.homework.find(h => h.id === id);
+  if (!item || item.completed === checked) return;
 
-  item.completed = !item.completed;
+  item.completed = checked;
+  item.completedAt = checked ? Date.now() : null;
 
-  if (item.completed) {
-    item.completedAt = new Date().toISOString();
-    addXP(15, "Задание выполнено");
+  if (checked) {
+    addXP(20, 'Домашнее задание');
 
-    const hour = new Date().getHours();
-    if (hour < 8) data.stats.earlyTasks++;
-  } else {
-    item.completedAt = null;
-    data.xp = Math.max(0, data.xp - 15);
-    data.level = getLevelFromXP(data.xp);
-    showToast("Статус задания изменён");
+    const now = new Date();
+    if (now.getHours() < 8) {
+      state.earlyHomework = true;
+    }
+
+    updateHomeworkStreak();
   }
 
   saveData();
   checkAchievements();
   renderHomework();
-  renderProfile();
+  renderHomeStats();
 }
 
-/* ------------------------------------------------------------
-   11. ANALYTICS
------------------------------------------------------------- */
+function updateHomeworkStreak() {
+  const dates = new Set(state.homeworkDays);
+  dates.add(todayISO());
 
-function renderAnalytics() {
-  const container = $("#analyticsContent");
-  if (!container) return;
+  state.homeworkDays = [...dates].sort();
 
-  const average = getAverage();
-  const completed = data.homework.filter(h => h.completed).length;
-  const totalHomework = data.homework.length;
+  let streak = 0;
+  let date = todayISO();
 
-  const subjectStats = SUBJECTS.map(subject => {
-    const grades = data.grades.filter(g => g.subject === subject);
-    if (!grades.length) return null;
-
-    const avg = grades.reduce(
-      (sum, g) => sum + Number(g.value), 0
-    ) / grades.length;
-
-    return { subject, avg, count: grades.length };
-  }).filter(Boolean).sort((a, b) => b.avg - a.avg);
-
-  const recent = [...data.grades]
-    .sort((a, b) => new Date(a.date) - new Date(b.date))
-    .slice(-10);
-
-  container.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <span class="eyebrow">PERFORMANCE REPORT</span>
-        <h1>Аналитика</h1>
-        <p class="page-description">Твоя учебная статистика.</p>
-      </div>
-    </div>
-
-    <div class="analytics-overview-grid">
-      <div class="analytics-card">
-        <span class="eyebrow">СРЕДНИЙ БАЛЛ</span>
-        <strong>${data.grades.length ? average.toFixed(2) : "—"}</strong>
-        <span class="analytics-card-caption">Из 5.00</span>
-      </div>
-
-      <div class="analytics-card">
-        <span class="eyebrow">ОЦЕНКИ</span>
-        <strong>${data.grades.length}</strong>
-        <span class="analytics-card-caption">Всего записей</span>
-      </div>
-
-      <div class="analytics-card">
-        <span class="eyebrow">ВЫПОЛНЕНО</span>
-        <strong>${completed}</strong>
-        <span class="analytics-card-caption">Домашних заданий</span>
-      </div>
-
-      <div class="analytics-card">
-        <span class="eyebrow">XP</span>
-        <strong>${data.xp}</strong>
-        <span class="analytics-card-caption">Накоплено опыта</span>
-      </div>
-    </div>
-
-    <section class="content-section">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">GRADE HISTORY</span>
-          <h2>Динамика оценок</h2>
-        </div>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-header">
-          <strong>Последние результаты</strong>
-          <span class="chart-period">Последние ${recent.length}</span>
-        </div>
-
-        <div class="chart-container">
-          ${renderGradeChart(recent)}
-        </div>
-      </div>
-    </section>
-
-    <section class="content-section">
-      <div class="section-heading">
-        <div>
-          <span class="eyebrow">SUBJECT PERFORMANCE</span>
-          <h2>Успеваемость по предметам</h2>
-        </div>
-      </div>
-
-      <div class="analytics-subject-list">
-        ${subjectStats.length ? subjectStats.map(item => `
-          <div class="analytics-subject-row">
-            <strong>${escapeHTML(item.subject)}</strong>
-            <span>${item.avg.toFixed(2)}</span>
-          </div>
-        `).join("") : `
-          <div class="empty-state">
-            <strong>Недостаточно данных</strong>
-            <p>Добавь несколько оценок для анализа.</p>
-          </div>
-        `}
-      </div>
-    </section>
-
-    <section class="content-section">
-      <div class="section-heading">
-        <h2>Домашние задания</h2>
-      </div>
-
-      <div class="chart-card">
-        <div class="chart-header">
-          <strong>Выполнение</strong>
-          <span>${totalHomework ? Math.round(completed / totalHomework * 100) : 0}%</span>
-        </div>
-
-        <div class="grade-linear-track" style="margin-top:20px">
-          <div class="grade-linear-fill"
-            style="width:${totalHomework ? completed / totalHomework * 100 : 0}%">
-          </div>
-        </div>
-
-        <div class="grade-linear-labels">
-          <span>${completed} выполнено</span>
-          <span>${totalHomework - completed} осталось</span>
-        </div>
-      </div>
-    </section>
-  `;
-}
-
-function renderGradeChart(grades) {
-  if (!grades.length) {
-    return `
-      <div class="empty-state">
-        <strong>Пока нет данных для графика</strong>
-        <p>График появится после добавления оценок.</p>
-      </div>
-    `;
+  while (state.homeworkDays.includes(date)) {
+    streak++;
+    date = shiftDate(date, -1);
   }
 
-  const width = 650;
-  const height = 170;
-  const padding = 22;
-
-  const points = grades.map((grade, index) => {
-    const x = grades.length === 1
-      ? width / 2
-      : padding + index * (width - padding * 2) / (grades.length - 1);
-
-    const y = height - padding -
-      (Number(grade.value) - 1) / 4 * (height - padding * 2);
-
-    return { x, y, value: grade.value };
-  });
-
-  const path = points.map((point, index) =>
-    `${index === 0 ? "M" : "L"} ${point.x} ${point.y}`
-  ).join(" ");
-
-  return `
-    <svg viewBox="0 0 ${width} ${height}"
-      width="100%" height="100%"
-      role="img" aria-label="График оценок">
-
-      ${[1, 2, 3, 4, 5].map(value => {
-        const y = height - padding -
-          (value - 1) / 4 * (height - padding * 2);
-
-        return `
-          <line x1="${padding}" y1="${y}"
-            x2="${width - padding}" y2="${y}"
-            stroke="var(--line-strong)" stroke-dasharray="4 5"/>
-          <text x="3" y="${y + 3}"
-            fill="var(--text-muted)" font-size="9">${value}</text>
-        `;
-      }).join("")}
-
-      <path d="${path}"
-        fill="none"
-        stroke="var(--accent)"
-        stroke-width="3"
-        stroke-linecap="round"
-        stroke-linejoin="round"/>
-
-      ${points.map(point => `
-        <circle cx="${point.x}" cy="${point.y}" r="5"
-          fill="var(--accent)" stroke="var(--surface)" stroke-width="2"/>
-      `).join("")}
-    </svg>
-  `;
+  state.homeworkStreak = streak;
 }
 
-/* ------------------------------------------------------------
-   12. CALENDAR
------------------------------------------------------------- */
+function deleteHomework(id) {
+  state.homework = state.homework.filter(h => h.id !== id);
+  saveData();
+  closeModal();
+  renderHomework();
+  toast('Задание удалено');
+}
 
-let calendarDate = new Date();
-let selectedCalendarDate = dateKey(new Date());
+/* ============================================================
+   16. CALENDAR
+   ============================================================ */
 
 function renderCalendar() {
-  const container = $("#calendarContent");
-  if (!container) return;
+  const content = $('#calendarContent');
+  if (!content) return;
 
-  const year = calendarDate.getFullYear();
-  const month = calendarDate.getMonth();
+  const [year, month] = calendarDate.slice(0, 7).split('-').map(Number);
 
-  const firstDay = new Date(year, month, 1);
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const firstDay = new Date(year, month - 1, 1, 12);
+  const lastDay = new Date(year, month, 0, 12);
 
-  let startOffset = firstDay.getDay() - 1;
-  if (startOffset < 0) startOffset = 6;
+  const mondayOffset = (firstDay.getDay() + 6) % 7;
+
+  const start = new Date(year, month - 1, 1 - mondayOffset, 12);
 
   const cells = [];
 
-  for (let i = 0; i < startOffset; i++) {
-    cells.push(`<span></span>`);
-  }
+  for (let i = 0; i < 42; i++) {
+    const date = new Date(start);
+    date.setDate(start.getDate() + i);
 
-  for (let day = 1; day <= daysInMonth; day++) {
-    const date = new Date(year, month, day);
-    const key = dateKey(date);
-
-    const isToday = key === dateKey(new Date());
-    const selected = key === selectedCalendarDate;
-    const hasEvent = data.events.some(event => event.date === key);
+    const iso = localISO(date);
+    const inMonth = date.getMonth() === month - 1;
+    const isToday = iso === todayISO();
+    const isSelected = iso === calendarDate;
+    const hasEvent = state.events.some(e => e.date === iso);
 
     cells.push(`
       <button
-        class="${isToday ? "today" : ""} ${selected ? "selected" : ""} ${hasEvent ? "has-event" : ""}"
-        data-action="select-calendar-date"
-        data-date="${key}">
-        ${day}
+        class="calendar-day
+          ${inMonth ? '' : 'other-month'}
+          ${isToday ? 'today' : ''}
+          ${isSelected ? 'selected' : ''}
+          ${hasEvent ? 'has-event' : ''}"
+        data-action="calendar-select"
+        data-date="${iso}"
+        type="button"
+      >
+        ${date.getDate()}
       </button>
     `);
   }
 
-  const selectedEvents = data.events.filter(
-    event => event.date === selectedCalendarDate
-  );
-
-  container.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <span class="eyebrow">PLANNER</span>
-        <h1>Календарь</h1>
-        <p class="page-description">События и важные даты.</p>
+  const events = state.events
+    .filter(e => e.date === calendarDate)
+    .map(e => `
+      <div class="list-row">
+        <div class="list-row-main">
+          <strong>${escapeHTML(e.title)}</strong>
+          <small>${escapeHTML(e.description || 'Без описания')}</small>
+        </div>
+        <button
+          class="round-button"
+          data-action="delete-event"
+          data-id="${e.id}"
+          type="button"
+        >×</button>
       </div>
+    `).join('');
 
-      <button class="primary-button" data-action="add-event">+ Событие</button>
-    </div>
-
-    <div class="calendar-card">
-      <div class="calendar-header">
-        <button class="icon-button" data-action="calendar-prev">‹</button>
-        <h2>${calendarDate.toLocaleDateString("ru-RU", {
-          month: "long",
-          year: "numeric"
-        })}</h2>
-        <button class="icon-button" data-action="calendar-next">›</button>
+  content.innerHTML = `
+    <div class="panel calendar-panel">
+      <div class="calendar-heading">
+        <button class="round-button" data-action="calendar-prev" type="button">‹</button>
+        <h2>${new Intl.DateTimeFormat('ru-RU', {
+          month: 'long',
+          year: 'numeric'
+        }).format(firstDay)}</h2>
+        <button class="round-button" data-action="calendar-next" type="button">›</button>
       </div>
 
       <div class="calendar-weekdays">
-        ${["ПН", "ВТ", "СР", "ЧТ", "ПТ", "СБ", "ВС"].map(day =>
-          `<span>${day}</span>`
-        ).join("")}
+        ${['ПН','ВТ','СР','ЧТ','ПТ','СБ','ВС'].map(d => `<span>${d}</span>`).join('')}
       </div>
 
-      <div class="calendar-grid">${cells.join("")}</div>
+      <div class="calendar-grid">${cells.join('')}</div>
     </div>
 
-    <section class="content-section">
-      <div class="section-heading">
+    <div class="panel">
+      <div class="panel-heading">
         <div>
-          <span class="eyebrow">SELECTED DATE</span>
-          <h2>${escapeHTML(formatDate(new Date(selectedCalendarDate + "T12:00:00")))}</h2>
+          <span class="eyebrow">ВЫБРАННАЯ ДАТА</span>
+          <h2>${escapeHTML(formatDate(calendarDate))}</h2>
         </div>
+        <button class="primary-button" data-action="add-event">
+          + Событие
+        </button>
       </div>
 
-      <div class="homework-list">
-        ${selectedEvents.length ? selectedEvents.map(event => `
-          <div class="homework-item">
-            <div class="homework-item-content">
-              <strong class="homework-title">${escapeHTML(event.title)}</strong>
-              <span class="homework-subject">${escapeHTML(event.description || "Событие")}</span>
-            </div>
-
-            <button class="icon-button small"
-              data-action="delete-event"
-              data-id="${event.id}">×</button>
-          </div>
-        `).join("") : `
-          <div class="empty-state">
-            <strong>На эту дату событий нет</strong>
-            <p>Добавь событие, чтобы оно появилось в календаре.</p>
-          </div>
-        `}
+      <div class="list-stack">
+        ${events || emptyState('Событий нет', 'На эту дату ничего не запланировано.')}
       </div>
-    </section>
+    </div>
   `;
 }
 
 function changeCalendarMonth(amount) {
-  calendarDate.setMonth(calendarDate.getMonth() + amount);
+  const [year, month] = calendarDate.slice(0, 7).split('-').map(Number);
+  const next = new Date(year, month - 1 + amount, 1, 12);
+  calendarDate = localISO(next);
   renderCalendar();
 }
 
 function openEventForm() {
-  openModal(
-    "Новое событие",
-    `
-      <form id="eventForm">
-        <label class="form-field">
-          <span>Название</span>
-          <input name="title" required maxlength="100" placeholder="Например, контрольная">
-        </label>
+  openModal('Новое событие', `
+    <form id="eventForm">
+      <div class="form-group">
+        <label>Название</label>
+        <input name="title" placeholder="Например, контрольная работа" required>
+      </div>
 
-        <label class="form-field">
-          <span>Дата</span>
-          <input name="date" type="date" value="${selectedCalendarDate}" required>
-        </label>
+      <div class="form-group">
+        <label>Дата</label>
+        <input name="date" type="date" value="${calendarDate}" required>
+      </div>
 
-        <label class="form-field">
-          <span>Описание</span>
-          <textarea name="description" maxlength="300"></textarea>
-        </label>
-      </form>
-    `,
-    `<button class="secondary-button" data-action="close-modal">Отмена</button>
-     <button class="primary-button" data-action="save-event">Сохранить</button>`
-  );
+      <div class="form-group">
+        <label>Описание</label>
+        <textarea name="description" placeholder="Дополнительная информация"></textarea>
+      </div>
+
+      <div class="form-actions">
+        <button class="primary-button" type="submit">Добавить</button>
+      </div>
+    </form>
+  `);
 }
 
-function saveEvent() {
-  const form = $("#eventForm");
-  if (!form || !form.reportValidity()) return;
+function saveEvent(form) {
+  const data = new FormData(form);
+  const title = String(data.get('title') || '').trim();
+  const date = String(data.get('date') || '');
 
-  const values = new FormData(form);
+  if (!title || !isValidISO(date)) {
+    toast('Проверь название и дату', 'error');
+    return;
+  }
 
-  data.events.push({
+  state.events.push({
     id: uid(),
-    title: values.get("title").trim(),
-    date: values.get("date"),
-    description: values.get("description") || ""
+    title,
+    date,
+    description: String(data.get('description') || ''),
+    type: 'event'
   });
 
+  calendarDate = date;
+
   saveData();
+  addXP(10, 'Новое событие');
+  checkAchievements();
   closeModal();
   renderCalendar();
-  checkAchievements();
-  showToast("Событие добавлено");
+  toast('Событие добавлено', 'success');
 }
 
-/* ------------------------------------------------------------
-   13. GOALS
------------------------------------------------------------- */
+function deleteEvent(id) {
+  state.events = state.events.filter(e => e.id !== id);
+  saveData();
+  renderCalendar();
+  toast('Событие удалено');
+}
+
+/* ============================================================
+   17. GOALS
+   ============================================================ */
 
 function renderGoals() {
-  const container = $("#goalsContent");
-  if (!container) return;
+  const content = $('#goalsContent');
+  if (!content) return;
 
-  const completed = data.goals.filter(g => g.completed).length;
+  const goals = state.goals;
+  const completed = goals.filter(g => g.progress >= 100).length;
 
-  container.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <span class="eyebrow">PERSONAL DEVELOPMENT</span>
-        <h1>Цели</h1>
-        <p class="page-description">Планы, к которым ты движешься.</p>
+  const cards = goals.length
+    ? goals.map(g => `
+      <div class="goal-card">
+        <div class="section-heading">
+          <h3>${escapeHTML(g.title)}</h3>
+          <button
+            class="round-button"
+            data-action="edit-goal"
+            data-id="${g.id}"
+            type="button"
+          >···</button>
+        </div>
+
+        <p>${escapeHTML(g.description || 'Без описания')}</p>
+
+        <div class="progress-track">
+          <div style="width:${g.progress}%"></div>
+        </div>
+
+        <div class="goal-footer">
+          <span>${g.progress}%</span>
+          <span>${g.deadline ? escapeHTML(formatDate(g.deadline)) : 'Без срока'}</span>
+        </div>
       </div>
+    `).join('')
+    : emptyState('Пока нет целей', 'Создай первую цель и отслеживай прогресс.');
 
-      <button class="primary-button" data-action="add-goal">+ Цель</button>
-    </div>
-
+  content.innerHTML = `
     <div class="goals-overview">
-      <div>
-        <span class="eyebrow">ВСЕГО ЦЕЛЕЙ</span>
-        <strong>${data.goals.length}</strong>
+      <div class="goal-overview-item">
+        <span>Всего целей</span>
+        <strong>${goals.length}</strong>
       </div>
-
-      <div>
-        <span class="eyebrow">ВЫПОЛНЕНО</span>
+      <div class="goal-overview-item">
+        <span>Выполнено</span>
         <strong>${completed}</strong>
       </div>
+      <div class="goal-overview-item">
+        <span>В процессе</span>
+        <strong>${goals.length - completed}</strong>
+      </div>
     </div>
 
-    <section class="content-section">
-      <div class="section-heading">
+    <div class="panel">
+      <div class="panel-heading">
         <h2>Мои цели</h2>
+        <button class="primary-button" data-action="add-goal">
+          + Новая цель
+        </button>
       </div>
 
-      <div class="goals-list">
-        ${data.goals.length ? data.goals.map(goal => `
-          <div class="goal-card">
-            <div class="goal-card-top">
-              <strong class="goal-title">${escapeHTML(goal.title)}</strong>
-              <span class="goal-status">${goal.completed ? "Выполнено" : "В процессе"}</span>
-            </div>
-
-            <p>${escapeHTML(goal.description || "Личная цель")}</p>
-
-            <div class="goal-progress-track">
-              <div class="goal-progress-fill"
-                style="width:${goal.completed ? 100 : goal.progress || 0}%">
-              </div>
-            </div>
-
-            <div class="goal-card-footer">
-              <span>${goal.completed ? "100" : goal.progress || 0}%</span>
-              <div>
-                <button class="text-button"
-                  data-action="edit-goal-progress"
-                  data-id="${goal.id}">Изменить</button>
-
-                <button class="text-button"
-                  data-action="delete-goal"
-                  data-id="${goal.id}">Удалить</button>
-              </div>
-            </div>
-          </div>
-        `).join("") : `
-          <div class="empty-state">
-            <strong>Целей пока нет</strong>
-            <p>Создай цель и отслеживай свой прогресс.</p>
-          </div>
-        `}
-      </div>
-    </section>
+      <div class="goals-list">${cards}</div>
+    </div>
   `;
 }
 
-function openGoalForm() {
-  openModal(
-    "Новая цель",
-    `
-      <form id="goalForm">
-        <label class="form-field">
-          <span>Название цели</span>
-          <input name="title" required maxlength="100" placeholder="Чего хочешь достичь?">
-        </label>
+function openGoalForm(existing = null) {
+  openModal(existing ? 'Редактировать цель' : 'Новая цель', `
+    <form id="goalForm">
+      <input type="hidden" name="id" value="${escapeHTML(existing?.id || '')}">
 
-        <label class="form-field">
-          <span>Описание</span>
-          <textarea name="description" maxlength="300"></textarea>
-        </label>
-      </form>
-    `,
-    `<button class="secondary-button" data-action="close-modal">Отмена</button>
-     <button class="primary-button" data-action="save-goal">Создать</button>`
-  );
+      <div class="form-group">
+        <label>Название</label>
+        <input
+          name="title"
+          value="${escapeHTML(existing?.title || '')}"
+          placeholder="Например, улучшить знания английского"
+          required
+        >
+      </div>
+
+      <div class="form-group">
+        <label>Описание</label>
+        <textarea name="description">${escapeHTML(existing?.description || '')}</textarea>
+      </div>
+
+      <div class="form-group">
+        <label>Прогресс</label>
+        <input
+          name="progress"
+          type="number"
+          min="0"
+          max="100"
+          value="${existing?.progress ?? 0}"
+          required
+        >
+      </div>
+
+      <div class="form-group">
+        <label>Срок</label>
+        <input
+          name="deadline"
+          type="date"
+          value="${escapeHTML(existing?.deadline || '')}"
+        >
+      </div>
+
+      <div class="form-actions">
+        ${existing ? `
+          <button
+            type="button"
+            class="danger-button"
+            data-action="delete-goal"
+            data-id="${existing.id}"
+          >Удалить</button>
+        ` : ''}
+        <button type="submit" class="primary-button">Сохранить</button>
+      </div>
+    </form>
+  `);
 }
 
-function saveGoal() {
-  const form = $("#goalForm");
-  if (!form || !form.reportValidity()) return;
+function saveGoal(form) {
+  const data = new FormData(form);
+  const id = String(data.get('id') || '');
 
-  const values = new FormData(form);
+  const title = String(data.get('title') || '').trim();
+  const progress = clamp(Number(data.get('progress')) || 0, 0, 100);
+  const deadline = String(data.get('deadline') || '');
 
-  data.goals.push({
-    id: uid(),
-    title: values.get("title").trim(),
-    description: values.get("description") || "",
-    progress: 0,
-    completed: false,
-    createdAt: new Date().toISOString()
-  });
+  if (!title || (deadline && !isValidISO(deadline))) {
+    toast('Проверь данные цели', 'error');
+    return;
+  }
 
+  const existing = state.goals.find(g => g.id === id);
+
+  const goal = {
+    id: id || uid(),
+    title,
+    description: String(data.get('description') || ''),
+    progress,
+    deadline,
+    category: existing?.category || 'other'
+  };
+
+  const index = state.goals.findIndex(g => g.id === id);
+
+  if (index >= 0) {
+    state.goals[index] = goal;
+  } else {
+    state.goals.push(goal);
+    addXP(10, 'Новая цель');
+  }
+
+  if (progress === 100 && existing?.progress < 100) {
+    addXP(50, 'Цель достигнута');
+  }
+
+  saveData();
+  checkAchievements();
+  closeModal();
+  renderGoals();
+  toast('Цель сохранена', 'success');
+}
+
+function deleteGoal(id) {
+  state.goals = state.goals.filter(g => g.id !== id);
   saveData();
   closeModal();
   renderGoals();
-  checkAchievements();
-  showToast("Цель создана");
+  toast('Цель удалена');
 }
 
-function editGoalProgress(id) {
-  const goal = data.goals.find(g => g.id === id);
-  if (!goal) return;
+/* ============================================================
+   18. ACHIEVEMENTS
+   ============================================================ */
 
-  openModal(
-    "Прогресс цели",
-    `
-      <form id="goalProgressForm">
-        <p>${escapeHTML(goal.title)}</p>
-        <label class="form-field">
-          <span>Прогресс: 0–100%</span>
-          <input name="progress" type="number" min="0" max="100"
-            value="${goal.progress || 0}" required>
-        </label>
-      </form>
-    `,
-    `<button class="secondary-button" data-action="close-modal">Отмена</button>
-     <button class="primary-button" data-action="save-goal-progress" data-id="${id}">Сохранить</button>`
-  );
+function checkAchievements() {
+  let unlocked = false;
+
+  for (const achievement of DEFAULT_ACHIEVEMENTS) {
+    if (state.unlockedAchievements.includes(achievement.id)) continue;
+
+    if (achievement.condition(state)) {
+      state.unlockedAchievements.push(achievement.id);
+      state.xp += achievement.xp;
+      unlocked = true;
+
+      addNotification(
+        'Новое достижение',
+        achievement.secret
+          ? 'Открыто секретное достижение!'
+          : achievement.title
+      );
+
+      toast(
+        `Достижение открыто: ${achievement.secret ? '???' : achievement.title}`,
+        'success'
+      );
+    }
+  }
+
+  if (unlocked) {
+    calculateLevel();
+    saveData();
+  }
 }
-
-/* ------------------------------------------------------------
-   14. ACHIEVEMENTS
------------------------------------------------------------- */
-
-let achievementFilter = "Все";
 
 function renderAchievements() {
-  const container = $("#achievementsContent");
-  if (!container) return;
+  const content = $('#achievementsContent');
+  if (!content) return;
 
-  const unlocked = data.achievements.length;
-  const categories = ["Все", "Учёба", "Развитие", "Секретные"];
+  const unlocked = state.unlockedAchievements.length;
 
-  const visible = ACHIEVEMENTS.filter(item => {
-    if (achievementFilter !== "Все" && item.category !== achievementFilter) {
-      return false;
-    }
+  let list = DEFAULT_ACHIEVEMENTS;
 
-    return true;
-  });
+  if (achievementFilter === 'unlocked') {
+    list = list.filter(a => state.unlockedAchievements.includes(a.id));
+  } else if (achievementFilter === 'locked') {
+    list = list.filter(a => !state.unlockedAchievements.includes(a.id));
+  }
 
-  container.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <span class="eyebrow">ACHIEVEMENT SYSTEM</span>
-        <h1>Достижения</h1>
-        <p class="page-description">20 достижений. Некоторые ещё предстоит открыть.</p>
-      </div>
-    </div>
-
-    <div class="achievement-progress-card">
-      <div>
+  content.innerHTML = `
+    <div class="panel achievements-overview">
+      <div class="achievement-progress-heading">
         <div>
-          <span class="eyebrow">YOUR COLLECTION</span>
-          <h2 style="margin:6px 0 0;font-size:17px">Коллекция достижений</h2>
+          <span class="eyebrow">КОЛЛЕКЦИЯ</span>
+          <strong>${unlocked} / ${DEFAULT_ACHIEVEMENTS.length}</strong>
         </div>
-
-        <strong>${unlocked}/20</strong>
+        <span>✦</span>
       </div>
 
-      <div class="achievement-progress-track">
-        <div style="width:${unlocked / ACHIEVEMENTS.length * 100}%"></div>
+      <div class="progress-track">
+        <div style="width:${unlocked / DEFAULT_ACHIEVEMENTS.length * 100}%"></div>
+      </div>
+
+      <div class="progress-caption">
+        <span>Открыто</span>
+        <span>${Math.round(unlocked / DEFAULT_ACHIEVEMENTS.length * 100)}%</span>
       </div>
     </div>
 
-    <div class="achievement-categories">
-      ${categories.map(category => `
-        <button
-          class="${achievementFilter === category ? "active" : ""}"
-          data-action="achievement-filter"
-          data-filter="${category}">
-          ${category}
-        </button>
-      `).join("")}
+    <div class="achievement-category-row">
+      <button
+        class="filter-button ${achievementFilter === 'all' ? 'active' : ''}"
+        data-action="achievement-filter"
+        data-filter="all"
+      >Все</button>
+
+      <button
+        class="filter-button ${achievementFilter === 'unlocked' ? 'active' : ''}"
+        data-action="achievement-filter"
+        data-filter="unlocked"
+      >Открытые</button>
+
+      <button
+        class="filter-button ${achievementFilter === 'locked' ? 'active' : ''}"
+        data-action="achievement-filter"
+        data-filter="locked"
+      >Закрытые</button>
     </div>
 
     <div class="achievement-grid">
-      ${visible.map(item => {
-        const isUnlocked = data.achievements.includes(item.id);
-        const hiddenSecret = item.secret && !isUnlocked;
+      ${list.map(a => {
+        const isUnlocked = state.unlockedAchievements.includes(a.id);
+
+        const title = a.secret && !isUnlocked ? '???' : a.title;
+        const description = a.secret && !isUnlocked
+          ? 'Секретное достижение. Условие неизвестно.'
+          : a.description;
 
         return `
-          <div class="achievement-card ${isUnlocked ? "" : "locked"}">
-            <div class="achievement-icon">
-              ${hiddenSecret ? "?" : item.icon}
-            </div>
-
-            <div class="achievement-info">
-              <strong>${hiddenSecret ? "Секретное достижение" : escapeHTML(item.title)}</strong>
-              <span class="achievement-description">
-                ${hiddenSecret ? "Условия пока неизвестны." : escapeHTML(item.description)}
-              </span>
-            </div>
-
-            <span class="achievement-state">${isUnlocked ? "✓" : "·"}</span>
+          <div class="achievement-card ${isUnlocked ? '' : 'locked'}">
+            <div class="achievement-icon">${isUnlocked ? a.icon : '🔒'}</div>
+            <strong>${escapeHTML(title)}</strong>
+            <p>${escapeHTML(description)}</p>
+            <small>
+              ${isUnlocked ? 'ОТКРЫТО' : `НАГРАДА · ${a.xp} XP`}
+            </small>
           </div>
         `;
-      }).join("")}
+      }).join('')}
     </div>
   `;
 }
 
-/* ------------------------------------------------------------
-   15. PROFILE
------------------------------------------------------------- */
+/* ============================================================
+   19. SETTINGS
+   ============================================================ */
 
-function renderProfile() {
-  const container = $("#profileContent");
-  if (!container) return;
+function renderSettings() {
+  const content = $('#settingsContent');
+  if (!content) return;
 
-  const completed = data.homework.filter(h => h.completed).length;
-  const progress = getXPInLevel(data.xp);
-
-  container.innerHTML = `
-    <div class="page-heading">
-      <div>
-        <span class="eyebrow">PERSONAL ACCOUNT</span>
-        <h1>Профиль</h1>
-        <p class="page-description">Твои данные и прогресс.</p>
+  content.innerHTML = `
+    <div class="panel settings-group">
+      <div class="settings-group-heading">
+        <span class="eyebrow">ВНЕШНИЙ ВИД</span>
+        <h2>Персонализация</h2>
       </div>
 
-      <button class="secondary-button" data-action="edit-profile">Изменить</button>
+      <div class="setting-row">
+        <span>
+          <strong>Тема</strong>
+          <small>Цветовая схема интерфейса</small>
+        </span>
+        <select data-action="change-theme">
+          <option value="dark" ${state.settings.theme === 'dark' ? 'selected' : ''}>Тёмная</option>
+          <option value="light" ${state.settings.theme === 'light' ? 'selected' : ''}>Светлая</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <span>
+          <strong>Акцент</strong>
+          <small>Цвет выделения элементов</small>
+        </span>
+        <select data-action="change-accent">
+          <option value="graphite" ${state.settings.accent === 'graphite' ? 'selected' : ''}>Graphite</option>
+          <option value="silver" ${state.settings.accent === 'silver' ? 'selected' : ''}>Silver</option>
+          <option value="blue" ${state.settings.accent === 'blue' ? 'selected' : ''}>Dark Blue</option>
+        </select>
+      </div>
+
+      <div class="setting-row">
+        <span>
+          <strong>Анимации</strong>
+          <small>Плавные переходы интерфейса</small>
+        </span>
+        <input
+          type="checkbox"
+          data-action="toggle-animations"
+          ${state.settings.animations ? 'checked' : ''}
+        >
+      </div>
     </div>
 
-    <div class="profile-hero">
-      <div class="profile-avatar-large">${escapeHTML(getInitials())}</div>
-
-      <div class="profile-identity">
-        <h2>${escapeHTML(getFullName())}</h2>
-        <span>${escapeHTML(data.profile.className)} класс · ${escapeHTML(data.profile.year)}</span>
-        <span class="profile-specialization">${escapeHTML(data.profile.specialization || "Специализация не указана")}</span>
+    <div class="panel settings-group">
+      <div class="settings-group-heading">
+        <span class="eyebrow">УВЕДОМЛЕНИЯ</span>
+        <h2>Оповещения</h2>
       </div>
 
-      <div class="profile-level">
-        <span class="eyebrow">LEVEL</span>
-        <strong>${data.level}</strong>
+      <div class="setting-row">
+        <span>
+          <strong>Уведомления</strong>
+          <small>Внутренние уведомления School OS</small>
+        </span>
+        <input
+          type="checkbox"
+          data-action="toggle-notifications"
+          ${state.settings.notifications ? 'checked' : ''}
+        >
       </div>
     </div>
 
-    <section class="content-section">
-      <div class="xp-card">
-        <div class="xp-card-header">
-          <div>
-            <span class="eyebrow">EXPERIENCE</span>
-            <strong>${data.xp} XP</strong>
-          </div>
-
-          <span>До уровня ${data.level + 1}<br>${100 - progress} XP</span>
-        </div>
-
-        <div class="xp-track">
-          <div class="xp-fill" style="width:${progress}%"></div>
-        </div>
-
-        <div class="xp-footer">
-          <span>Уровень ${data.level}</span>
-          <span>${progress}/100 XP</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="content-section">
-      <div class="section-heading">
-        <h2>Статистика</h2>
+    <div class="panel settings-group">
+      <div class="settings-group-heading">
+        <span class="eyebrow">ДАННЫЕ</span>
+        <h2>Резервная копия</h2>
       </div>
 
-      <div class="analytics-overview-grid">
-        <div class="analytics-card">
-          <span class="eyebrow">ОЦЕНКИ</span>
-          <strong>${data.grades.length}</strong>
-          <span class="analytics-card-caption">Записей</span>
-        </div>
+      <p class="settings-description">
+        Сохраняй резервную копию данных на устройство и восстанавливай её при необходимости.
+      </p>
 
-        <div class="analytics-card">
-          <span class="eyebrow">ДОМАШКА</span>
-          <strong>${completed}</strong>
-          <span class="analytics-card-caption">Выполнено</span>
-        </div>
-
-        <div class="analytics-card">
-          <span class="eyebrow">ЦЕЛИ</span>
-          <strong>${data.goals.filter(g => g.completed).length}</strong>
-          <span class="analytics-card-caption">Достигнуто</span>
-        </div>
-
-        <div class="analytics-card">
-          <span class="eyebrow">АЧИВКИ</span>
-          <strong>${data.achievements.length}/20</strong>
-          <span class="analytics-card-caption">Открыто</span>
-        </div>
-      </div>
-    </section>
-
-    <section class="content-section">
-      <div class="section-heading">
-        <h2>Информация</h2>
-      </div>
-
-      <div class="profile-information">
-        <div class="profile-info-item">
-          <span>Имя</span>
-          <strong>${escapeHTML(data.profile.firstName || "Не указано")}</strong>
-        </div>
-
-        <div class="profile-info-item">
-          <span>Фамилия</span>
-          <strong>${escapeHTML(data.profile.lastName || "Не указана")}</strong>
-        </div>
-
-        <div class="profile-info-item">
-          <span>Класс</span>
-          <strong>${escapeHTML(data.profile.className || "Не указан")}</strong>
-        </div>
-
-        <div class="profile-info-item">
-          <span>Учебный год</span>
-          <strong>${escapeHTML(data.profile.year || "Не указан")}</strong>
-        </div>
-      </div>
-    </section>
-  `;
-}
-
-function openProfileForm() {
-  openModal(
-    "Редактировать профиль",
-    `
-      <form id="profileForm">
-        <div class="form-grid">
-          <label class="form-field">
-            <span>Имя</span>
-            <input name="firstName" required maxlength="40"
-              value="${escapeHTML(data.profile.firstName)}">
-          </label>
-
-          <label class="form-field">
-            <span>Фамилия</span>
-            <input name="lastName" maxlength="40"
-              value="${escapeHTML(data.profile.lastName)}">
-          </label>
-        </div>
-
-        <label class="form-field">
-          <span>Класс</span>
-          <select name="className">
-            ${["5","6","7","8","9","10","11"].map(n => `
-              <option value="${n}" ${data.profile.className === n ? "selected" : ""}>
-                ${n} класс
-              </option>
-            `).join("")}
-          </select>
-        </label>
-
-        <label class="form-field">
-          <span>Учебный год</span>
-          <input name="year" value="${escapeHTML(data.profile.year)}">
-        </label>
-
-        <label class="form-field">
-          <span>Специализация</span>
-          <select name="specialization">
-            ${["Не выбрана", "Физико-математическая", "Гуманитарная", "Естественно-научная", "Технологическая", "Другая"].map(s => `
-              <option value="${s}" ${data.profile.specialization === s ? "selected" : ""}>
-                ${s}
-              </option>
-            `).join("")}
-          </select>
-        </label>
-      </form>
-    `,
-    `<button class="secondary-button" data-action="close-modal">Отмена</button>
-     <button class="primary-button" data-action="save-profile">Сохранить</button>`
-  );
-}
-
-function saveProfile() {
-  const form = $("#profileForm");
-  if (!form || !form.reportValidity()) return;
-
-  const values = new FormData(form);
-
-  data.profile.firstName = values.get("firstName").trim();
-  data.profile.lastName = values.get("lastName").trim();
-  data.profile.className = values.get("className");
-  data.profile.year = values.get("year");
-  data.profile.specialization = values.get("specialization");
-
-  saveData();
-  renderIdentity();
-  renderProfile();
-  closeModal();
-  showToast("Профиль обновлён");
-}
-
-/* ------------------------------------------------------------
-   16. SCHEDULE EDITOR
------------------------------------------------------------- */
-
-function openScheduleEditor() {
-  const date = selectedDate;
-  const weekday = getWeekday(date);
-  const day = DAYS[weekday];
-
-  if (weekday > 4) {
-    showToast("Для выходного дня можно выбрать дату и добавить расписание отдельно");
-    return;
-  }
-
-  const subjects = data.schedule[day] || [];
-
-  openModal(
-    `Расписание · ${day}`,
-    `
-      <form id="scheduleForm">
-        <p style="color:var(--text-secondary);font-size:11px;line-height:1.6">
-          Измени порядок или названия занятий. Изменения сохраняются для выбранного дня недели.
-        </p>
-
-        <div id="scheduleEditorRows">
-          ${subjects.map((subject, index) => `
-            <label class="form-field">
-              <span>Занятие ${index + 1}</span>
-              <input name="lesson" value="${escapeHTML(subject)}" maxlength="80">
-            </label>
-          `).join("")}
-        </div>
-      </form>
-
-      <button class="secondary-button" data-action="add-schedule-row">
-        + Добавить строку
-      </button>
-    `,
-    `<button class="secondary-button" data-action="reset-schedule">Вернуть исходное</button>
-     <button class="primary-button" data-action="save-schedule" data-day="${weekday}">Сохранить</button>`
-  );
-}
-
-function saveSchedule(dayIndex) {
-  const form = $("#scheduleForm");
-  if (!form) return;
-
-  const values = [...form.querySelectorAll('[name="lesson"]')]
-    .map(input => input.value.trim())
-    .filter(Boolean);
-
-  if (!values.length) {
-    showToast("Добавь хотя бы одно занятие");
-    return;
-  }
-
-  data.schedule[DAYS[dayIndex]] = values;
-
-  saveData();
-  closeModal();
-  renderHome();
-  showToast("Расписание сохранено");
-}
-
-function resetSchedule() {
-  data.schedule = structuredClone(DEFAULT_SCHEDULE);
-  saveData();
-  closeModal();
-  renderHome();
-  showToast("Исходное расписание восстановлено");
-}
-
-/* ------------------------------------------------------------
-   17. SETTINGS
------------------------------------------------------------- */
-
-function openSettings() {
-  openModal(
-    "Настройки",
-    `
-      <div class="settings-group">
-        <div class="settings-group-heading">
-          <span class="eyebrow">APPEARANCE</span>
-          <h2>Оформление</h2>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-description">
-            <strong>Тема</strong>
-            <span>Светлая или тёмная.</span>
-          </div>
-
-          <div class="segmented-control">
-            <button class="${data.settings.theme === "dark" ? "active" : ""}"
-              data-action="set-theme" data-theme="dark">Dark</button>
-
-            <button class="${data.settings.theme === "light" ? "active" : ""}"
-              data-action="set-theme" data-theme="light">Light</button>
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-description">
-            <strong>Акцентный цвет</strong>
-            <span>Выбери цвет интерфейса.</span>
-          </div>
-
-          <div class="accent-options">
-            ${["graphite", "silver", "dark-blue"].map(accent => `
-              <button
-                class="accent-option ${accent} ${data.settings.accent === accent ? "active" : ""}"
-                data-action="set-accent"
-                data-accent="${accent}"
-                aria-label="${accent}">
-              </button>
-            `).join("")}
-          </div>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-description">
-            <strong>Анимации</strong>
-            <span>Плавность переходов и эффекты.</span>
-          </div>
-
-          <label class="toggle-control">
-            <input type="checkbox" data-action="toggle-animations"
-              ${data.settings.animations ? "checked" : ""}>
-            <span class="toggle-slider"></span>
-          </label>
-        </div>
-      </div>
-
-      <div class="settings-group">
-        <div class="settings-group-heading">
-          <span class="eyebrow">DATA</span>
-          <h2>Данные</h2>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-description">
-            <strong>Резервная копия</strong>
-            <span>Скачать все данные приложения.</span>
-          </div>
-          <button class="secondary-button" data-action="export-data">Экспорт</button>
-        </div>
-
-        <div class="setting-row">
-          <div class="setting-description">
-            <strong>Восстановление</strong>
-            <span>Загрузить ранее созданную копию.</span>
-          </div>
-          <button class="secondary-button" data-action="import-data">Импорт</button>
-        </div>
-
-        <input id="importFileInput" type="file" accept=".json,application/json" hidden>
-      </div>
-
-      <div class="settings-group">
-        <div class="settings-group-heading">
-          <span class="eyebrow">ABOUT</span>
-          <h2>О приложении</h2>
-        </div>
-
-        <div class="about-card">
-          <strong>SOS.</strong>
-          <span>SCHOOL OS · VERSION ${APP_VERSION}</span>
-          <p>Персональная школьная операционная система.</p>
-        </div>
-
-        <button class="whats-new-card" data-action="whats-new">
-          <span class="whats-new-icon">✧</span>
-          <span>
-            <strong>Что нового?</strong>
-            <small>Посмотреть обновление 3.5</small>
-          </span>
-          <span class="whats-new-arrow">↗</span>
+      <div class="settings-actions">
+        <button class="outline-button" data-action="export-data">
+          ↓ Экспортировать данные
         </button>
+
+        <button class="outline-button" data-action="import-data">
+          ↑ Импортировать данные
+        </button>
+
+        <input
+          id="importFile"
+          type="file"
+          accept="application/json,.json"
+          hidden
+        >
       </div>
-    `,
-    `<button class="primary-button" data-action="close-modal">Готово</button>`
+    </div>
+
+    <div class="panel settings-group">
+      <div class="settings-group-heading">
+        <span class="eyebrow">ИНФОРМАЦИЯ</span>
+        <h2>О приложении</h2>
+      </div>
+
+      <div class="setting-row">
+        <span>
+          <strong>School OS</strong>
+          <small>Персональная школьная система</small>
+        </span>
+        <span class="subtle-label">${APP_VERSION}</span>
+      </div>
+
+      <div class="setting-row">
+        <span>
+          <strong>Хранение</strong>
+          <small>Данные хранятся локально на устройстве</small>
+        </span>
+        <span class="success-text">Активно</span>
+      </div>
+    </div>
+
+    <div class="panel settings-group danger-zone">
+      <div class="settings-group-heading">
+        <span class="eyebrow">ОПАСНАЯ ЗОНА</span>
+        <h2>Сброс данных</h2>
+      </div>
+
+      <p class="settings-description">
+        Полный сброс удалит оценки, задания, цели, события и настройки.
+        Перед сбросом рекомендуется создать резервную копию.
+      </p>
+
+      <button class="danger-button" data-action="reset-data">
+        Сбросить данные
+      </button>
+    </div>
+  `;
+}
+
+function applySettings() {
+  document.body.dataset.theme = state.settings.theme;
+  document.body.dataset.accent = state.settings.accent;
+
+  document.body.classList.toggle(
+    'no-motion',
+    !state.settings.animations
   );
 }
 
-function setAccent(accent) {
-  if (!["graphite", "silver", "dark-blue"].includes(accent)) return;
-
-  data.settings.accent = accent;
-  setTheme();
-  openSettings();
-}
-
-function setThemeMode(theme) {
-  if (!["dark", "light"].includes(theme)) return;
-
-  data.settings.theme = theme;
-  setTheme();
-  openSettings();
-}
-
-function toggleAnimations(enabled) {
-  data.settings.animations = enabled;
-  setTheme();
-  showToast(enabled ? "Анимации включены" : "Анимации выключены");
-}
-
-function showWhatsNew() {
-  openModal(
-    "Что нового в 3.5",
-    `
-      <div class="homework-list">
-        ${[
-          ["01", "Обновлённый интерфейс", "Новый Premium Dark и обновлённая типографика."],
-          ["02", "Темы оформления", "Graphite, Silver, Dark Blue и светлая тема."],
-          ["03", "Анимации", "Плавные переходы и микроанимации."],
-          ["04", "Расписание", "Редактор расписания и режим выбора дат."],
-          ["05", "Аналитика", "Средний балл, графики и статистика."],
-          ["06", "Прогресс", "XP, уровни и 20 достижений."],
-          ["07", "Резервные копии", "Экспорт и восстановление данных."]
-        ].map(item => `
-          <div class="homework-item">
-            <span class="lesson-number">${item[0]}</span>
-            <div class="homework-item-content">
-              <strong class="homework-title">${item[1]}</strong>
-              <span class="homework-subject">${item[2]}</span>
-            </div>
-          </div>
-        `).join("")}
-      </div>
-    `,
-    `<button class="primary-button" data-action="close-modal">Понятно</button>`
-  );
-}
-
-/* ------------------------------------------------------------
-   18. BACKUP AND RESTORE
------------------------------------------------------------- */
+/* ============================================================
+   20. EXPORT AND IMPORT
+   ============================================================ */
 
 function exportData() {
-  const backup = {
-    app: "School OS",
+  saveData();
+
+  const payload = {
+    app: 'School OS',
     version: APP_VERSION,
     exportedAt: new Date().toISOString(),
-    data
+    data: state
   };
 
   const blob = new Blob(
-    [JSON.stringify(backup, null, 2)],
-    { type: "application/json" }
+    [JSON.stringify(payload, null, 2)],
+    { type: 'application/json' }
   );
 
   const url = URL.createObjectURL(blob);
-  const link = document.createElement("a");
+  const link = document.createElement('a');
 
   link.href = url;
-  link.download = `school-os-backup-${dateKey(new Date())}.json`;
+  link.download = `school-os-backup-${todayISO()}.json`;
+
+  document.body.appendChild(link);
   link.click();
+  link.remove();
 
   URL.revokeObjectURL(url);
-  showToast("Резервная копия создана");
+
+  toast('Резервная копия создана', 'success');
 }
 
 function importData(file) {
@@ -2359,475 +2532,423 @@ function importData(file) {
   reader.onload = () => {
     try {
       const parsed = JSON.parse(reader.result);
-      const restored = parsed.data || parsed;
+      const incoming = parsed.data || parsed;
 
-      if (!restored || typeof restored !== "object") {
-        throw new Error("Invalid backup");
+      if (!incoming || typeof incoming !== 'object') {
+        throw new Error('Некорректный файл');
       }
 
-      const confirmed = confirm(
-        "Восстановить данные из файла? Текущие данные будут заменены."
-      );
+      state = normalizeData(incoming);
 
-      if (!confirmed) return;
-
-      data = mergeDefaults(restored);
       saveData();
-      setTheme();
+      applySettings();
       renderAll();
-      closeModal();
-      showToast("Данные восстановлены");
+
+      toast('Данные восстановлены', 'success');
     } catch (error) {
       console.error(error);
-      showToast("Не удалось прочитать файл");
+      toast('Не удалось импортировать файл', 'error');
     }
   };
 
   reader.readAsText(file);
 }
 
-/* ------------------------------------------------------------
-   19. ONBOARDING
------------------------------------------------------------- */
-
-function startOnboarding() {
-  if (data.welcomeCompleted) return;
-
-  openModal(
-    "Добро пожаловать",
-    `
-      <div class="onboarding-content">
-        <div class="onboarding-brand">
-          <span>SOS.</span>
-          <small>SCHOOL OS · VERSION 3.5</small>
-        </div>
-
-        <h2>Твоя школьная система.</h2>
-
-        <p style="color:var(--text-secondary);font-size:12px;line-height:1.8">
-          Организуй расписание, оценки, домашние задания и личные цели
-          в одном пространстве.
-        </p>
-
-        <form id="onboardingForm">
-          <label class="form-field">
-            <span>Имя</span>
-            <input name="firstName" required maxlength="40"
-              placeholder="Твоё имя">
-          </label>
-
-          <label class="form-field">
-            <span>Фамилия</span>
-            <input name="lastName" maxlength="40"
-              placeholder="Твоя фамилия">
-          </label>
-
-          <div class="form-grid">
-            <label class="form-field">
-              <span>Класс</span>
-              <select name="className">
-                ${["5","6","7","8","9","10","11"].map(n =>
-                  `<option value="${n}" ${n === "8" ? "selected" : ""}>${n}</option>`
-                ).join("")}
-              </select>
-            </label>
-
-            <label class="form-field">
-              <span>Учебный год</span>
-              <input name="year" value="2026–2027">
-            </label>
-          </div>
-
-          <label class="form-field">
-            <span>Специализация</span>
-            <select name="specialization">
-              <option value="">Не выбрана</option>
-              <option>Физико-математическая</option>
-              <option>Гуманитарная</option>
-              <option>Естественно-научная</option>
-              <option>Технологическая</option>
-              <option>Другая</option>
-            </select>
-          </label>
-
-          <label class="form-field">
-            <span>Цветовая схема</span>
-            <select name="accent">
-              <option value="graphite">Graphite</option>
-              <option value="silver">Silver</option>
-              <option value="dark-blue">Dark Blue</option>
-            </select>
-          </label>
-
-          <label class="form-field">
-            <span>Тема</span>
-            <select name="theme">
-              <option value="dark">Premium Dark</option>
-              <option value="light">Light</option>
-            </select>
-          </label>
-        </form>
-      </div>
-    `,
-    `<button class="primary-button" data-action="finish-onboarding">Начать работу ↗</button>`
-  );
+function resetData() {
+  state = createDefaultData();
+  saveData();
+  applySettings();
+  closeModal();
+  renderAll();
+  toast('Данные сброшены');
 }
 
-function finishOnboarding() {
-  const form = $("#onboardingForm");
-  if (!form || !form.reportValidity()) return;
+/* ============================================================
+   21. PROFILE EDITOR
+   ============================================================ */
 
-  const values = new FormData(form);
+function openProfileEditor() {
+  const p = state.profile;
 
-  data.profile.firstName = values.get("firstName").trim();
-  data.profile.lastName = values.get("lastName").trim();
-  data.profile.className = values.get("className");
-  data.profile.year = values.get("year");
-  data.profile.specialization = values.get("specialization");
+  openModal('Редактировать профиль', `
+    <form id="profileForm">
+      <div class="form-group">
+        <label>Имя</label>
+        <input name="name" value="${escapeHTML(p.name)}" required>
+      </div>
 
-  data.settings.accent = values.get("accent");
-  data.settings.theme = values.get("theme");
+      <div class="form-group">
+        <label>Фамилия</label>
+        <input name="surname" value="${escapeHTML(p.surname)}">
+      </div>
 
-  data.welcomeCompleted = true;
+      <div class="form-group">
+        <label>Класс</label>
+        <select name="className">
+          ${['5','6','7','8','9','10','11'].map(v => `
+            <option value="${v}" ${p.className === v ? 'selected' : ''}>
+              ${v} класс
+            </option>
+          `).join('')}
+        </select>
+      </div>
+
+      <div class="form-group">
+        <label>Учебный год</label>
+        <input name="year" value="${escapeHTML(p.year)}">
+      </div>
+
+      <div class="form-group">
+        <label>Специализация</label>
+        <input
+          name="specialization"
+          value="${escapeHTML(p.specialization)}"
+          placeholder="Необязательно"
+        >
+      </div>
+
+      <div class="form-actions">
+        <button class="primary-button" type="submit">Сохранить</button>
+      </div>
+    </form>
+  `);
+}
+
+function saveProfile(form) {
+  const data = new FormData(form);
+
+  state.profile = {
+    ...state.profile,
+    name: String(data.get('name') || '').trim(),
+    surname: String(data.get('surname') || '').trim(),
+    className: String(data.get('className') || '8'),
+    year: String(data.get('year') || '2026'),
+    specialization: String(data.get('specialization') || '').trim()
+  };
 
   saveData();
-  setTheme();
-  renderAll();
   closeModal();
-  showToast("School OS готов к работе");
+  renderAll();
+
+  toast('Профиль обновлён', 'success');
 }
 
-/* ------------------------------------------------------------
-   20. EVENT DELEGATION
------------------------------------------------------------- */
+/* ============================================================
+   22. EMPTY STATE
+   ============================================================ */
 
-document.addEventListener("click", event => {
-  const button = event.target.closest("[data-action]");
+function emptyState(title, description) {
+  return `
+    <div class="empty-state">
+      <div class="empty-icon">◌</div>
+      <strong>${escapeHTML(title)}</strong>
+      <p>${escapeHTML(description)}</p>
+    </div>
+  `;
+}
+
+/* ============================================================
+   23. EVENT DELEGATION
+   ============================================================ */
+
+document.addEventListener('click', event => {
+  const button = event.target.closest('[data-action]');
   if (!button) return;
 
   const action = button.dataset.action;
 
   switch (action) {
-    case "close-modal":
+    case 'navigate':
+      navigate(button.dataset.page);
+      break;
+
+    case 'open-menu':
+      openSidebar();
+      break;
+
+    case 'close-menu':
+      closeSidebar();
+      break;
+
+    case 'close-modal':
       closeModal();
       break;
 
-    case "select-weekday":
-      selectWeekday(Number(button.dataset.day));
+    case 'open-notifications':
+      openNotifications();
       break;
 
-    case "schedule-mode":
-      setScheduleMode(button.dataset.mode);
+    case 'read-notifications':
+      state.notifications.forEach(n => n.read = true);
+      saveData();
+      updateNotificationIndicator();
+      closeModal();
       break;
 
-    case "schedule-prev":
-      changeScheduleDate(-1);
+    case 'select-date':
+      selectDate(button.dataset.date);
       break;
 
-    case "schedule-next":
-      changeScheduleDate(1);
-      break;
-
-    case "open-subject":
-      openSubject(button.dataset.subject, Number(button.dataset.index));
-      break;
-
-    case "edit-schedule":
+    case 'schedule-edit':
+    case 'open-schedule-editor':
       openScheduleEditor();
       break;
 
-    case "add-grade":
+    case 'add-schedule-row':
+      addScheduleRow();
+      break;
+
+    case 'remove-schedule-row':
+      removeScheduleRow(Number(button.dataset.index));
+      break;
+
+    case 'save-schedule':
+      saveSchedule();
+      break;
+
+    case 'reset-schedule-day':
+      resetScheduleDay();
+      break;
+
+    case 'open-subject':
+      openSubject(button.dataset.subject, button.dataset.date);
+      break;
+
+    case 'add-grade':
       openGradeForm();
       break;
 
-    case "save-grade":
-      saveGrade();
+    case 'add-grade-subject':
+      openGradeForm(null, activeSubject || '');
       break;
 
-    case "delete-grade": {
-      const id = button.dataset.id;
-      data.grades = data.grades.filter(g => g.id !== id);
-      saveData();
-      renderGrades();
-      renderAnalytics();
-      showToast("Оценка удалена");
+    case 'edit-grade': {
+      const grade = state.grades.find(g => g.id === button.dataset.id);
+      if (grade) openGradeForm(grade);
       break;
     }
 
-    case "grade-display":
-      data.settings.gradeDisplay = button.dataset.mode;
-      saveData();
-      renderGrades();
+    case 'delete-grade':
+      deleteGrade(button.dataset.id);
       break;
 
-    case "add-homework":
-      openHomeworkForm(button.dataset.subject || "");
+    case 'add-homework':
+      openHomeworkForm();
       break;
 
-    case "save-homework":
-      saveHomework();
+    case 'add-homework-subject':
+      openHomeworkForm(null, activeSubject || '');
       break;
 
-    case "toggle-homework":
-      toggleHomework(button.dataset.id);
+    case 'edit-homework': {
+      const homework = state.homework.find(h => h.id === button.dataset.id);
+      if (homework) openHomeworkForm(homework);
+      break;
+    }
+
+    case 'delete-homework':
+      deleteHomework(button.dataset.id);
       break;
 
-    case "delete-homework":
-      data.homework = data.homework.filter(h => h.id !== button.dataset.id);
-      saveData();
+    case 'homework-filter':
+      homeworkFilter = button.dataset.filter;
       renderHomework();
-      showToast("Задание удалено");
       break;
 
-    case "calendar-prev":
+    case 'calendar-select':
+      calendarDate = button.dataset.date;
+      renderCalendar();
+      break;
+
+    case 'calendar-prev':
       changeCalendarMonth(-1);
       break;
 
-    case "calendar-next":
+    case 'calendar-next':
       changeCalendarMonth(1);
       break;
 
-    case "select-calendar-date":
-      selectedCalendarDate = button.dataset.date;
-      renderCalendar();
-      break;
-
-    case "add-event":
+    case 'add-event':
       openEventForm();
       break;
 
-    case "save-event":
-      saveEvent();
+    case 'delete-event':
+      deleteEvent(button.dataset.id);
       break;
 
-    case "delete-event":
-      data.events = data.events.filter(e => e.id !== button.dataset.id);
-      saveData();
-      renderCalendar();
-      showToast("Событие удалено");
-      break;
-
-    case "add-goal":
+    case 'add-goal':
       openGoalForm();
       break;
 
-    case "save-goal":
-      saveGoal();
-      break;
-
-    case "edit-goal-progress":
-      editGoalProgress(button.dataset.id);
-      break;
-
-    case "save-goal-progress": {
-      const form = $("#goalProgressForm");
-      if (!form || !form.reportValidity()) break;
-
-      const goal = data.goals.find(g => g.id === button.dataset.id);
-      if (!goal) break;
-
-      const value = Number(new FormData(form).get("progress"));
-      goal.progress = Math.min(100, Math.max(0, value));
-
-      if (goal.progress === 100 && !goal.completed) {
-        goal.completed = true;
-        addXP(50, "Цель достигнута");
-      } else {
-        goal.completed = false;
-      }
-
-      saveData();
-      closeModal();
-      renderGoals();
-      checkAchievements();
+    case 'edit-goal': {
+      const goal = state.goals.find(g => g.id === button.dataset.id);
+      if (goal) openGoalForm(goal);
       break;
     }
 
-    case "delete-goal":
-      data.goals = data.goals.filter(g => g.id !== button.dataset.id);
-      saveData();
-      renderGoals();
-      showToast("Цель удалена");
+    case 'delete-goal':
+      deleteGoal(button.dataset.id);
       break;
 
-    case "achievement-filter":
+    case 'achievement-filter':
       achievementFilter = button.dataset.filter;
       renderAchievements();
       break;
 
-    case "edit-profile":
-      openProfileForm();
+    case 'edit-profile':
+      openProfileEditor();
       break;
 
-    case "save-profile":
-      saveProfile();
-      break;
-
-    case "open-settings":
-      openSettings();
-      break;
-
-    case "set-theme":
-      setThemeMode(button.dataset.theme);
-      break;
-
-    case "set-accent":
-      setAccent(button.dataset.accent);
-      break;
-
-    case "export-data":
+    case 'export-data':
       exportData();
       break;
 
-    case "import-data":
-      $("#importFileInput")?.click();
+    case 'import-data':
+      $('#importFile')?.click();
       break;
 
-    case "whats-new":
-      showWhatsNew();
+    case 'reset-data':
+      resetData();
       break;
 
-    case "finish-onboarding":
-      finishOnboarding();
-      break;
-
-    case "add-schedule-row": {
-      const rows = $("#scheduleEditorRows");
-      if (!rows) break;
-
-      const count = rows.querySelectorAll('[name="lesson"]').length + 1;
-      const label = document.createElement("label");
-      label.className = "form-field";
-      label.innerHTML = `
-        <span>Занятие ${count}</span>
-        <input name="lesson" maxlength="80" placeholder="Название занятия">
-      `;
-      rows.appendChild(label);
-      break;
-    }
-
-    case "save-schedule":
-      saveSchedule(Number(button.dataset.day));
-      break;
-
-    case "reset-schedule":
-      if (confirm("Вернуть исходное расписание на все дни?")) {
-        resetSchedule();
-      }
-      break;
-
-    case "open-sidebar":
-      openSidebar();
-      break;
-
-    case "close-sidebar":
+    case 'close-sidebar':
       closeSidebar();
       break;
-  }
-});
 
-/* ------------------------------------------------------------
-   21. CHANGE EVENTS
------------------------------------------------------------- */
-
-document.addEventListener("change", event => {
-  const target = event.target;
-
-  if (target.id === "scheduleDateInput" && target.value) {
-    selectedDate = new Date(target.value + "T12:00:00");
-    renderHome();
-    return;
-  }
-
-  if (target.id === "importFileInput") {
-    importData(target.files?.[0]);
-    target.value = "";
-    return;
-  }
-
-  if (target.matches('[data-action="toggle-animations"]')) {
-    toggleAnimations(target.checked);
-  }
-});
-
-/* ------------------------------------------------------------
-   22. NAVIGATION EVENTS
------------------------------------------------------------- */
-
-document.addEventListener("click", event => {
-  const nav = event.target.closest("[data-page]");
-  if (!nav) return;
-
-  navigate(nav.dataset.page);
-});
-
-document.addEventListener("click", event => {
-  if (event.target.id === "modalOverlay") {
-    closeModal();
-  }
-});
-
-/* ------------------------------------------------------------
-   23. TOPBAR
------------------------------------------------------------- */
-
-$("#menuButton")?.addEventListener("click", openSidebar);
-$("#modalClose")?.addEventListener("click", closeModal);
-
-$("#avatarButton")?.addEventListener("click", openSettings);
-
-$("#notificationButton")?.addEventListener("click", () => {
-  const unfinished = data.homework.filter(h => !h.completed).length;
-  const upcoming = data.events
-    .filter(e => e.date >= dateKey(new Date()))
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 3);
-
-  openModal(
-    "Уведомления",
-    `
-      <div class="homework-list">
-        <div class="homework-item">
-          <span class="lesson-number">!</span>
-          <div class="homework-item-content">
-            <strong class="homework-title">Домашние задания</strong>
-            <span class="homework-subject">
-              ${unfinished ? `Осталось выполнить: ${unfinished}` : "Все задания выполнены"}
-            </span>
-          </div>
-        </div>
-
-        ${upcoming.map(item => `
-          <div class="homework-item">
-            <span class="lesson-number">◷</span>
-            <div class="homework-item-content">
-              <strong class="homework-title">${escapeHTML(item.title)}</strong>
-              <span class="homework-subject">${escapeHTML(item.date)}</span>
+    case 'show-whats-new':
+      openModal('Что нового?', `
+        <div class="list-stack">
+          <div class="list-row">
+            <div class="list-row-main">
+              <strong>School OS 3.5</strong>
+              <small>Обновлённая система расписания и навигации.</small>
             </div>
           </div>
-        `).join("")}
-      </div>
-    `,
-    `<button class="primary-button" data-action="close-modal">Закрыть</button>`
-  );
+          <div class="list-row">
+            <div class="list-row-main">
+              <strong>Оценки и аналитика</strong>
+              <small>История оценок, средний балл и статистика.</small>
+            </div>
+          </div>
+          <div class="list-row">
+            <div class="list-row-main">
+              <strong>Система достижений</strong>
+              <small>20 достижений и система опыта.</small>
+            </div>
+          </div>
+          <div class="list-row">
+            <div class="list-row-main">
+              <strong>Резервные копии</strong>
+              <small>Экспорт и восстановление данных.</small>
+            </div>
+          </div>
+        </div>
+      `);
+      break;
+  }
 });
 
-/* ------------------------------------------------------------
-   24. INITIALIZATION
------------------------------------------------------------- */
+/* ============================================================
+   24. INPUT EVENTS
+   ============================================================ */
 
-function updateVisitStats() {
-  const today = dateKey(new Date());
+document.addEventListener('change', event => {
+  const target = event.target;
+  const action = target.dataset.action;
 
-  if (data.stats.lastVisit !== today) {
-    data.stats.appDays++;
-    data.stats.lastVisit = today;
+  if (action === 'toggle-homework') {
+    toggleHomework(target.dataset.id, target.checked);
+  }
+
+  if (action === 'average-view') {
+    state.settings.averageView = target.value;
+    saveData();
+    renderGrades();
+  }
+
+  if (action === 'change-theme') {
+    state.settings.theme = target.value;
+    applySettings();
     saveData();
   }
-}
+
+  if (action === 'change-accent') {
+    state.settings.accent = target.value;
+    applySettings();
+    saveData();
+  }
+
+  if (action === 'toggle-animations') {
+    state.settings.animations = target.checked;
+    applySettings();
+    saveData();
+  }
+
+  if (action === 'toggle-notifications') {
+    state.settings.notifications = target.checked;
+    saveData();
+  }
+});
+
+document.addEventListener('submit', event => {
+  event.preventDefault();
+
+  switch (event.target.id) {
+    case 'gradeForm':
+      saveGrade(event.target);
+      break;
+
+    case 'homeworkForm':
+      saveHomework(event.target);
+      break;
+
+    case 'eventForm':
+      saveEvent(event.target);
+      break;
+
+    case 'goalForm':
+      saveGoal(event.target);
+      break;
+
+    case 'profileForm':
+      saveProfile(event.target);
+      break;
+  }
+});
+
+document.addEventListener('change', event => {
+  if (event.target.id === 'importFile') {
+    importData(event.target.files?.[0]);
+    event.target.value = '';
+  }
+});
+
+/* ============================================================
+   25. KEYBOARD SUPPORT
+   ============================================================ */
+
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape') {
+    closeModal();
+    closeSidebar();
+  }
+
+  if (
+    event.key === 'Enter' &&
+    event.target.classList.contains('schedule-editor-input')
+  ) {
+    event.preventDefault();
+    addScheduleRow();
+  }
+});
+
+/* ============================================================
+   26. INITIALIZATION
+   ============================================================ */
 
 function renderAll() {
-  renderIdentity();
+  applySettings();
+
   renderHome();
   renderGrades();
   renderAnalytics();
@@ -2836,42 +2957,56 @@ function renderAll() {
   renderGoals();
   renderAchievements();
   renderProfile();
+  renderSettings();
+
+  calculateLevel();
+  updateNotificationIndicator();
 }
 
-function initializeApp() {
-  updateVisitStats();
+function bindStaticButtons() {
+  $('#menuButton')?.addEventListener('click', openSidebar);
+  $('#notificationButton')?.addEventListener('click', openNotifications);
+  $('#avatarButton')?.addEventListener('click', () => navigate('profile'));
 
-  // Не перезаписываем пользовательское расписание.
-  // Заполняем только отсутствующие дни.
-  for (const day of DAYS) {
-    if (!Array.isArray(data.schedule[day])) {
-      data.schedule[day] = [...DEFAULT_SCHEDULE[day]];
-    }
+  $('#modalClose')?.addEventListener('click', closeModal);
+
+  $('#modal')?.addEventListener('click', event => {
+    if (event.target.id === 'modal') closeModal();
+  });
+
+  $('#sidebarBackdrop')?.addEventListener('click', closeSidebar);
+
+  $('#editScheduleButton')?.addEventListener('click', openScheduleEditor);
+  $('#profileEditButton')?.addEventListener('click', openProfileEditor);
+}
+
+function initNavigation() {
+  $$('[data-page]').forEach(button => {
+    button.addEventListener('click', () => {
+      navigate(button.dataset.page);
+    });
+  });
+}
+
+function initApplication() {
+  bindStaticButtons();
+  initNavigation();
+
+  if (!state.onboardingComplete) {
+    state.onboardingComplete = true;
+    saveData();
   }
 
-  data.level = getLevelFromXP(data.xp);
-
-  setTheme();
+  applySettings();
   renderAll();
-  checkAchievements();
+  navigate('home');
 
-  document.body.classList.add("app-enter");
-
-  setTimeout(() => {
-    document.body.classList.remove("app-enter");
-  }, 1100);
-
-  if (!data.welcomeCompleted) {
-    setTimeout(startOnboarding, 250);
-  }
+  console.info(`School OS ${APP_VERSION} initialized`);
 }
 
-if (document.readyState === "loading") {
-  document.addEventListener("DOMContentLoaded", initializeApp);
+if (document.readyState === 'loading') {
+  document.addEventListener('DOMContentLoaded', initApplication);
 } else {
-  initializeApp();
+  initApplication();
 }
 
-/* ------------------------------------------------------------
-   END SCHOOL OS 3.5
------------------------------------------------------------- */
